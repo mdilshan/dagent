@@ -484,6 +484,12 @@ function cmd.inbox(pos, opt)
     if not ok or type(e) ~= 'table' then
       return
     end
+    -- Subagents share their parent's session id. Notes are for the
+    -- conversation the human talks to, so a subagent's tool calls must
+    -- not take them.
+    if type(e.agent_id) == 'string' and e.agent_id ~= '' then
+      return
+    end
     sid = sid or e.session_id
     event = e.hook_event_name or event
     if not opt.project and not opt.cwd and e.cwd and not os.getenv(
