@@ -426,32 +426,38 @@ function cmd.inbox(pos, opt)
   if not sid then
     fail('usage: orch inbox <session>')
   end
-  local project = project_of(opt)
-  -- Runs on every prompt and tool call: decode only the lines that can
-  -- carry or deliver a note. Notes hold their target session from the
-  -- moment they are written, so the rest of the log is not needed.
-  local evs = log.read(log.path(project), 0, function(line)
-    return line:find('"t":"note"', 1, true)
-      or line:find('"t":"decide"', 1, true)
-      or line:find('"t":"delivered"', 1, true)
-  end)
-  local st = model.fold(project, evs)
+  -- One session can work in several projects, so its notes are looked
+  -- for in every project's log unless one is named.
+  local projects = opt.project and { opt.project } or log.projects()
   local notes = {}
-  for _, id in ipairs(st.note_order) do
-    local n = st.notes[id]
-    if not n.delivered and n.session == sid and n.by ~= 'agent' then
-      notes[#notes + 1] = n
+  for _, project in ipairs(projects) do
+    -- Runs on every prompt and tool call: decode only the lines that can
+    -- carry or deliver a note. Notes hold their target session from the
+    -- moment they are written, so the rest of the log is not needed.
+    local evs = log.read(log.path(project), 0, function(line)
+      return line:find('"t":"note"', 1, true)
+        or line:find('"t":"decide"', 1, true)
+        or line:find('"t":"delivered"', 1, true)
+    end)
+    local st = model.fold(project, evs)
+    local mine = {}
+    for _, id in ipairs(st.note_order) do
+      local n = st.notes[id]
+      if not n.delivered and n.session == sid and n.by ~= 'agent' then
+        mine[#mine + 1] = n
+        notes[#notes + 1] = n
+      end
+    end
+    if #mine > 0 and not opt.peek then
+      local ids = {}
+      for _, n in ipairs(mine) do
+        ids[#ids + 1] = n.id
+      end
+      log.append(project, { t = 'delivered', notes = ids, session = sid })
     end
   end
   if #notes == 0 then
     return
-  end
-  if not opt.peek then
-    local ids = {}
-    for _, n in ipairs(notes) do
-      ids[#ids + 1] = n.id
-    end
-    log.append(project, { t = 'delivered', notes = ids, session = sid })
   end
   local text = inbox_text(notes)
   if opt.hook then
