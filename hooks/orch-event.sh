@@ -1,0 +1,86 @@
+#!/bin/sh
+# Claude Code command hook: appends the hook event (stdin JSON) as one
+# line to the project's orch log. Needs only sh, date, tr, wc, cat, sed;
+# uses jq when present to keep the line small.
+#
+# Never writes to stdout: for SessionStart and UserPromptSubmit, stdout
+# would be added to the model's context. Always exits 0.
+
+[ -n "$ORCH_DISABLE" ] && exit 0
+
+home=${ORCH_HOME:-${XDG_STATE_HOME:-$HOME/.local/state}/orch}
+tmp="${TMPDIR:-/tmp}/orch-hook.$$"
+trap 'rm -f "$tmp" "$tmp.l"' EXIT INT TERM
+
+# JSON never holds a raw newline inside a string, so removing them makes
+# a pretty-printed payload one line without changing its meaning.
+tr -d '\n\r' > "$tmp" || exit 0
+[ -s "$tmp" ] || exit 0
+
+field() {
+  sed -n "s/.*\"$1\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p" "$tmp" |
+    head -n 1
+}
+
+project=$ORCH_PROJECT
+if [ -z "$project" ]; then
+  dir=${CLAUDE_PROJECT_DIR:-$PWD}
+  d=$dir
+  while [ -n "$d" ] && [ "$d" != "/" ]; do
+    [ -e "$d/.git" ] && break
+    d=$(dirname "$d")
+  done
+  [ -e "$d/.git" ] || d=$dir
+  project=$(basename "$d")
+fi
+
+if command -v jq >/dev/null 2>&1; then
+  payload=$(jq -c '
+    def cut: if type == "string" then .[0:300] else . end;
+    def clean: with_entries(select(.value != null));
+    {session_id, hook_event_name, cwd, agent_id, agent_type, tool_name,
+     tool_use_id, notification_type, message, title, source, model,
+     task_id, task_subject, task_description, teammate_name,
+     stop_hook_active,
+     prompt: (.prompt | cut),
+     tool_input: (if (.tool_input | type) == "object" then
+       (.tool_input | {file_path, notebook_path, path, pattern,
+        description, subagent_type, command: (.command | cut)} | clean)
+       else null end)} | clean' "$tmp" 2>/dev/null)
+fi
+
+if [ -z "$payload" ]; then
+  size=$(wc -c < "$tmp")
+  if [ "$size" -le 65536 ]; then
+    payload=$(cat "$tmp")
+  else
+    payload="{\"slim\":\"too large without jq\""
+    for k in session_id hook_event_name cwd agent_id agent_type tool_name \
+      tool_use_id notification_type; do
+      v=$(field "$k")
+      [ -n "$v" ] && payload="$payload,\"$k\":\"$v\""
+    done
+    payload="$payload}"
+  fi
+fi
+
+if [ "$(field hook_event_name)" = "SessionStart" ] && [ -n "$CLAUDE_ENV_FILE" ]
+then
+  sid=$(field session_id)
+  if [ -n "$sid" ]; then
+    {
+      echo "export ORCH_SESSION='$sid'"
+      echo "export ORCH_PROJECT='$project'"
+    } >> "$CLAUDE_ENV_FILE"
+  fi
+fi
+
+mkdir -p "$home/$project" || exit 0
+now=$(date -u +%s)
+ts=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+# One write(2) of the whole line on an O_APPEND file keeps concurrent
+# hooks from interleaving; cat writes up to 128 KiB in a single call.
+printf '{"v":1,"t":"hook","at":%s,"ts":"%s","e":%s}\n' \
+  "$now" "$ts" "$payload" > "$tmp.l"
+cat "$tmp.l" >> "$home/$project/events.jsonl"
+exit 0

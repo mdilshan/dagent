@@ -42,7 +42,7 @@ function M.project_for(dir)
   if not dir then
     local cpd = os.getenv('CLAUDE_PROJECT_DIR')
     if cpd and cpd ~= '' then
-      return basename(cpd)
+      dir = cpd
     end
   end
   return basename(M.repo_root(dir))

@@ -277,6 +277,19 @@ handlers['decide'] = function(st, ev, at)
   d.finished = at
   d.answer = ev.option
   d.updated = at
+  if ev.note then
+    handlers.note(st, {
+      note = ev.note,
+      task = t.id,
+      step = d.id,
+      type = 'decision',
+      text = 'decided: '
+        .. (chosen and chosen.title or tostring(ev.option))
+        .. ' (option ' .. tostring(ev.option) .. ')'
+        .. (ev.reason and ('; ' .. ev.reason) or ''),
+      by = ev.by,
+    }, at)
+  end
   log_entry(
     t,
     at,

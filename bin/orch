@@ -1,0 +1,13 @@
+#!/bin/sh
+# orch launcher: runs the Lua CLI with a bare Neovim (no user config).
+# Follows symlinks, so ~/.local/bin/orch can point here.
+self=$0
+while [ -L "$self" ]; do
+  link=$(readlink "$self")
+  case $link in
+    /*) self=$link ;;
+    *) self=$(dirname "$self")/$link ;;
+  esac
+done
+here=$(cd "$(dirname "$self")" && pwd -P)
+exec nvim --clean --headless -l "$here/orch.lua" "$@"
