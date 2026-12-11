@@ -61,7 +61,129 @@ projects.
 
 ## Install
 
-Maduka wires these in; nothing here edits your configs.
+1. **Add the plugin to lazy.nvim** (one line, first time only; `orch
+   init --nvim` prints it with this repo's path):
+
+   ```lua
+   { dir = '~/projects/orch', name = 'orch.nvim', cmd = 'Orch', opts = {} },
+   ```
+
+2. **In your project, run `:Orch init`.**
+
+It shows a plan (each file, the lines it adds) and asks `[y] apply  [n]
+cancel`. Then:
+
+| Part | Writes |
+| --- | --- |
+| claude-code | orch's hooks merged into `<git root>/.claude/settings.local.json` (`global`: `~/.claude/settings.json`). Existing keys and hooks stay, in their order; an identical command is never added twice; the old file is kept as `.bak`. Says so if `.gitignore` does not ignore the file. |
+| tmux | a `# >>> orch >>>` … `# <<< orch <<<` block at the end of `~/.tmux.conf` (or `$XDG_CONFIG_HOME/tmux/tmux.conf`): status-interval 5, your current status-right with the orch counts (`--all`, every project) appended, prefix-g popup with `orch show`. Re-running replaces only the block. Sourced at once when run inside tmux. |
+| path | `~/.local/bin/orch` linked to `bin/orch`, unless an orch is already there. |
+
+- `:Orch init claude-code tmux path global` picks parts; no args means
+  the first three, per project.
+- `:Orch uninit [parts]` removes exactly orch's hook entries (by command
+  path) and the tmux block; `path` removes the link only when named.
+  When nothing else changed, the file is put back byte for byte.
+- `:Orch doctor` checks each part and prints ✓/✗ with the fix.
+- The same from a shell: `orch init|uninit|doctor [parts] [--yes]`.
+- By hand instead: see the appendix at the end.
+
+## Use
+
+### Neovim
+
+- `:Orch [task]`: the graph in a right split (current project, latest
+  open task, or the task id / title given). Updates live: the log is
+  watched with `vim.uv` fs_event, with a 2 s stat poll as a fallback.
+- `:Orch tasks`: every task across projects; `↵` opens one.
+- `:Orch note`: comment on the selected step.
+
+| Key | Does |
+| --- | --- |
+| `j` / `k` | next / previous step; the row, its edges' cells and the steps they connect are highlighted |
+| `J` / `K` | follow an edge down to a child / up to a parent |
+| `↵` | detail float: kind, status, scope, touches, size, risk, files, from, joins into, notes, plan changes |
+| `c` `x` `s` | comment / concern / suggest, typed in a float, written as a note |
+| `a` | answer the selected (or parent) decision by picking an option |
+| `o` | the step's files into the quickfix list, the first opened in the previous window |
+| `z` | fold / unfold runs of done steps |
+| `t` | tasks list |
+| `r` / `q` | redraw / close |
+
+Highlight groups (`OrchDone`, `OrchRunning`, `OrchWaiting`, `OrchEdge`,
+`OrchSelEdge`, …) link to diagnostic and standard groups by default.
+
+### Terminal
+
+```sh
+orch show            # the graph, coloured when stdout is a terminal
+orch tasks           # PROJECT  ID  TASK  STRIP, open tasks
+orch status          # ◉2 !1 5/8
+orch json            # lines, node -> line, edge cells (for other clients)
+orch help
+```
+
+### Steering a running session
+
+Notes (comment, concern, suggest) and decisions are events in the log,
+addressed to the session that owns the step (the one that added or
+started it) or else the task's session.
+
+a. **Hook (built):** `hooks/orch-inbox.sh` runs on UserPromptSubmit and
+   PostToolUse. It prints undelivered notes for that session as
+   `hookSpecificOutput.additionalContext` and appends a `delivered`
+   event, so each note reaches the agent once, at its next tool call or
+   prompt. It reads only the note lines of the log, so it stays fast.
+   `orch inbox <session>` does the same by hand (`--peek` to look
+   without marking).
+
+b. **Resume:** for a session that has stopped,
+   `claude --resume <session-id> "<note>"` continues it with the note
+   as the prompt. The session id is in `:Orch` detail (`session`) and in
+   the log.
+
+## The log
+
+One JSON object per line. Common fields: `v` (1), `t` (type), `at`
+(unix seconds), `ts` (ISO UTC). Types:
+
+| `t` | fields |
+| --- | --- |
+| `task.new` | task, title, session |
+| `task.done`, `task.reopen` | task |
+| `step.add` | task, id, title, kind, status, after[], scope, touches, size, risk, agent, files[], recommended, reason, session |
+| `step.status` | task, id, status, reason, agent, files[], session |
+| `edge.add` | task, from, to |
+| `decide` | task, id (decision), option, reason, note, to |
+| `note` | note (id), task, step, type, text, by, session |
+| `delivered` | notes[], session |
+| `plan` | task, kind (split, decided, …), text, step, reason |
+| `hook` | e: the Claude Code hook payload (slimmed when jq is present) |
+
+Statuses: planned, running, done, waiting (on you), dropped, found,
+added, option. Unknown types and fields are ignored, so old logs keep
+loading as the format grows. A later web view or portfolio board can
+read the same files; `orch json` shows the shape a client gets.
+
+## Development
+
+```sh
+nvim -l tests/run.lua                 # layout golden files
+UPDATE=1 nvim -l tests/run.lua        # rewrite them after a deliberate change
+ORCH_HOME=/tmp/orch-demo sh scripts/replay-demo.sh   # synthetic session
+ORCH_HOME=/tmp/orch-demo ORCH_PROJECT=orch-demo nvim --headless -u NONE \
+  -c 'set rtp^=.' -c 'runtime plugin/orch.lua' \
+  -c 'luafile tests/nvim_check.lua'   # plugin check, dump in /tmp/orch-nvim-dump.txt
+```
+
+Layout: `lua/orch/layout.lua` (lanes, pure Lua), `render.lua` (lines,
+highlight spans, edge cells), `model.lua` (fold), `log.lua` (paths,
+append, read), `cli.lua`, `init.lua` (plugin).
+
+## Appendix: manual install
+
+
+What `:Orch init` writes, if you would rather do it by hand.
 
 1. **The CLI on PATH**
 
@@ -157,7 +279,7 @@ Maduka wires these in; nothing here edits your configs.
 
    ```tmux
    set -g status-interval 5
-   set -g status-right '#(~/projects/orch/bin/orch status --tmux --cwd "#{pane_current_path}") %H:%M'
+   set -g status-right '#(~/projects/orch/bin/orch status --tmux --all --cwd "#{pane_current_path}") %H:%M'
    ```
 
    `--all` sums every project instead of the pane's. Optional graph popup:
@@ -184,98 +306,6 @@ Maduka wires these in; nothing here edits your configs.
      lualine_x = { function() return require('orch').lualine() end },
    }
    ```
-
-## Use
-
-### Neovim
-
-- `:Orch [task]`: the graph in a right split (current project, latest
-  open task, or the task id / title given). Updates live: the log is
-  watched with `vim.uv` fs_event, with a 2 s stat poll as a fallback.
-- `:Orch tasks`: every task across projects; `↵` opens one.
-- `:Orch note`: comment on the selected step.
-
-| Key | Does |
-| --- | --- |
-| `j` / `k` | next / previous step; the row, its edges' cells and the steps they connect are highlighted |
-| `J` / `K` | follow an edge down to a child / up to a parent |
-| `↵` | detail float: kind, status, scope, touches, size, risk, files, from, joins into, notes, plan changes |
-| `c` `x` `s` | comment / concern / suggest, typed in a float, written as a note |
-| `a` | answer the selected (or parent) decision by picking an option |
-| `o` | the step's files into the quickfix list, the first opened in the previous window |
-| `z` | fold / unfold runs of done steps |
-| `t` | tasks list |
-| `r` / `q` | redraw / close |
-
-Highlight groups (`OrchDone`, `OrchRunning`, `OrchWaiting`, `OrchEdge`,
-`OrchSelEdge`, …) link to diagnostic and standard groups by default.
-
-### Terminal
-
-```sh
-orch show            # the graph, coloured when stdout is a terminal
-orch tasks           # PROJECT  ID  TASK  STRIP, open tasks
-orch status          # ◉2 !1 5/8
-orch json            # lines, node -> line, edge cells (for other clients)
-orch help
-```
-
-### Steering a running session
-
-Notes (comment, concern, suggest) and decisions are events in the log,
-addressed to the session that owns the step (the one that added or
-started it) or else the task's session.
-
-a. **Hook (built):** `hooks/orch-inbox.sh` runs on UserPromptSubmit and
-   PostToolUse. It prints undelivered notes for that session as
-   `hookSpecificOutput.additionalContext` and appends a `delivered`
-   event, so each note reaches the agent once, at its next tool call or
-   prompt. It reads only the note lines of the log, so it stays fast.
-   `orch inbox <session>` does the same by hand (`--peek` to look
-   without marking).
-
-b. **Resume:** for a session that has stopped,
-   `claude --resume <session-id> "<note>"` continues it with the note
-   as the prompt. The session id is in `:Orch` detail (`session`) and in
-   the log.
-
-## The log
-
-One JSON object per line. Common fields: `v` (1), `t` (type), `at`
-(unix seconds), `ts` (ISO UTC). Types:
-
-| `t` | fields |
-| --- | --- |
-| `task.new` | task, title, session |
-| `task.done`, `task.reopen` | task |
-| `step.add` | task, id, title, kind, status, after[], scope, touches, size, risk, agent, files[], recommended, reason, session |
-| `step.status` | task, id, status, reason, agent, files[], session |
-| `edge.add` | task, from, to |
-| `decide` | task, id (decision), option, reason, note, to |
-| `note` | note (id), task, step, type, text, by, session |
-| `delivered` | notes[], session |
-| `plan` | task, kind (split, decided, …), text, step, reason |
-| `hook` | e: the Claude Code hook payload (slimmed when jq is present) |
-
-Statuses: planned, running, done, waiting (on you), dropped, found,
-added, option. Unknown types and fields are ignored, so old logs keep
-loading as the format grows. A later web view or portfolio board can
-read the same files; `orch json` shows the shape a client gets.
-
-## Development
-
-```sh
-nvim -l tests/run.lua                 # layout golden files
-UPDATE=1 nvim -l tests/run.lua        # rewrite them after a deliberate change
-ORCH_HOME=/tmp/orch-demo sh scripts/replay-demo.sh   # synthetic session
-ORCH_HOME=/tmp/orch-demo ORCH_PROJECT=orch-demo nvim --headless -u NONE \
-  -c 'set rtp^=.' -c 'runtime plugin/orch.lua' \
-  -c 'luafile tests/nvim_check.lua'   # plugin check, dump in /tmp/orch-nvim-dump.txt
-```
-
-Layout: `lua/orch/layout.lua` (lanes, pure Lua), `render.lua` (lines,
-highlight spans, edge cells), `model.lua` (fold), `log.lua` (paths,
-append, read), `cli.lua`, `init.lua` (plugin).
 
 ## Terms
 
