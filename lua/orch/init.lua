@@ -831,6 +831,27 @@ local function is_orch(buf)
   return views[buf] or portfolios[buf] or stacks[buf]
 end
 
+-- What a window had before orch set its options, put back when it shows
+-- a buffer that is not orch's. Taken before orch's buffer enters it.
+local saved_opts = {}
+local WIN_OPTS = {
+  'wrap', 'number', 'relativenumber', 'signcolumn', 'cursorline',
+  'foldcolumn', 'foldmethod', 'foldenable', 'foldtext', 'winfixwidth',
+  'list', 'winbar',
+}
+
+local function own(win)
+  if saved_opts[win] then
+    return win
+  end
+  saved_opts[win] = {}
+  for _, k in ipairs(WIN_OPTS) do
+    saved_opts[win][k] =
+      api.nvim_get_option_value(k, { scope = 'local', win = win })
+  end
+  return win
+end
+
 -- The orch window to draw in: the current one if it shows orch, else
 -- the first that does, else a new right split.
 local function graph_window()
@@ -850,7 +871,7 @@ local function graph_window()
   local win = api.nvim_get_current_win()
   api.nvim_win_set_width(win, M.config.width
     or math.max(80, math.floor(vim.o.columns * 0.45)))
-  return win
+  return own(win)
 end
 
 local function scratch(name)
@@ -863,8 +884,31 @@ local function scratch(name)
   return buf
 end
 
+-- Run after the switch: BufWinEnter does not fire for a buffer already
+-- shown in another window, and the new buffer's own window options are
+-- applied after BufWinLeave.
+local function restore_wins()
+  for win, old in pairs(saved_opts) do
+    if not api.nvim_win_is_valid(win) then
+      saved_opts[win] = nil
+    elseif vim.bo[api.nvim_win_get_buf(win)].filetype ~= 'orch' then
+      for k, val in pairs(old) do
+        api.nvim_set_option_value(k, val, { scope = 'local', win = win })
+      end
+      saved_opts[win] = nil
+    end
+  end
+end
+
 local function setup_win(win)
   local wo = vim.wo[win]
+  api.nvim_create_autocmd('BufWinLeave', {
+    buffer = api.nvim_win_get_buf(win),
+    once = true,
+    callback = function()
+      vim.schedule(restore_wins)
+    end,
+  })
   wo.wrap = false
   wo.number = false
   wo.relativenumber = false
@@ -927,8 +971,11 @@ local function set_winbar(win)
     parts[#parts + 1] = (i == h.pos and '%#OrchHeader#' or '%#OrchDim#') .. s
   end
   local fwd = #h.list - h.pos
-  vim.wo[win].winbar = ' ' .. table.concat(parts, '%#OrchDim# ▸ ')
-    .. (fwd > 0 and ('%#OrchDim#   ⇥' .. fwd) or '')
+  -- winbar is global-local: set only this window's.
+  api.nvim_set_option_value('winbar', ' '
+    .. table.concat(parts, '%#OrchDim# ▸ ')
+    .. (fwd > 0 and ('%#OrchDim#   ⇥' .. fwd) or ''),
+    { scope = 'local', win = win })
 end
 
 -- Keeps what the view being left had (selection, folds) in its entry.
@@ -1031,6 +1078,7 @@ api.nvim_create_autocmd('WinClosed', {
   group = api.nvim_create_augroup('orch_hist', { clear = true }),
   callback = function(a)
     hist[tonumber(a.match)] = nil
+    saved_opts[tonumber(a.match)] = nil
   end,
 })
 
