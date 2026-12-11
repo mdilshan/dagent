@@ -21,6 +21,8 @@ M.GLYPH = {
   found = '!',
   added = '+',
   option = '○',
+  reversed = '↺',
+  reverted = '↺',
 }
 
 -- A decision still waiting on the human: a step waiting, or one with
@@ -63,13 +65,46 @@ function M.pending(task)
   return out
 end
 
-local function off_path(n)
-  return n.origin == 'option' and not n.chosen
+-- The reversed options and the steps only they lead to: a path taken and
+-- then gone back from. Steps every option joins into are not in it.
+function M.reversed(task)
+  local out = {}
+  for _, id in ipairs(task.order) do
+    if task.nodes[id].status == 'reversed' then
+      out[id] = id
+    end
+  end
+  local grew = next(out) ~= nil
+  while grew do
+    grew = false
+    for _, id in ipairs(task.order) do
+      local n = task.nodes[id]
+      if not out[id] and #n.parents > 0 then
+        local from
+        for _, p in ipairs(n.parents) do
+          if not out[p] then
+            from = nil
+            break
+          end
+          from = from or out[p]
+        end
+        if from then
+          out[id] = from
+          grew = true
+        end
+      end
+    end
+  end
+  return out
 end
 
-local function edge_style(nodes, from, to)
+local function off_path(n, gone)
+  return (n.origin == 'option' and not n.chosen) or gone[n.id] ~= nil
+end
+
+local function edge_style(nodes, from, to, gone)
   local f, t = nodes[from], nodes[to]
-  if off_path(f) or off_path(t) then
+  if off_path(f, gone) or off_path(t, gone) then
     return 'option'
   end
   if t.origin == 'found' then
@@ -138,6 +173,7 @@ end
 function M.layout(task)
   local nodes = task.nodes
   local pending = M.pending(task)
+  local gone = M.reversed(task)
   local placed = {}
   local lanes = {}
   local rows = {}
@@ -152,7 +188,7 @@ function M.layout(task)
       e = {
         from = from,
         to = to,
-        style = edge_style(nodes, from, to),
+        style = edge_style(nodes, from, to, gone),
         cells = {},
       }
       e.dashed = e.style == 'option' or pending[to] ~= nil
@@ -374,6 +410,12 @@ function M.layout(task)
         end
       end
       frow.undecided = M.undecided(task, id)
+      frow.reversed = 0
+      for _, c in ipairs(kids) do
+        if nodes[c].status == 'reversed' then
+          frow.reversed = frow.reversed + 1
+        end
+      end
       for i, e in ipairs(lanes) do
         if i < col or i > maxs then
           if e then
@@ -432,6 +474,7 @@ function M.layout(task)
     width = width,
     node_row = placed,
     pending = pending,
+    reversed = gone,
   }
 end
 

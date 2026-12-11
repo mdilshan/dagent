@@ -53,6 +53,9 @@ function M.label(n)
   elseif n.origin == 'added' then
     return 'Added: ' .. n.title
   elseif n.origin == 'option' then
+    if n.status == 'reversed' then
+      return n.title .. ' ↺'
+    end
     return n.title .. (n.recommended and ' ★' or '')
   elseif n.status == 'dropped' then
     return n.title
@@ -78,6 +81,8 @@ local function info(n, now)
     return 'added', 'added'
   elseif s == 'option' then
     return n.recommended and 'recommended' or '', 'dim'
+  elseif s == 'reversed' or s == 'reverted' then
+    return s .. (n.reason and (' · ' .. n.reason) or ''), 'reversed'
   elseif s == 'done' then
     if n.agent then
       return n.agent, 'dim'
@@ -92,8 +97,12 @@ local function info(n, now)
   return n.agent or '', 'dim'
 end
 
-local function title_group(n)
-  if n.origin == 'found' and n.status ~= 'done' then
+local function title_group(n, gone)
+  if n.status == 'reverted' then
+    return 'reverted'
+  elseif n.status == 'reversed' or gone then
+    return 'reversed'
+  elseif n.origin == 'found' and n.status ~= 'done' then
     return 'found'
   elseif n.origin == 'added' and n.status ~= 'done' then
     return 'added'
@@ -185,6 +194,7 @@ function M.render(task, opts)
       local g
       if row.kind == 'node' and ci == 2 * row.col - 1 then
         g = lay.pending[row.node] and 'pending'
+          or (lay.reversed[row.node] and 'reversed')
           or task.nodes[row.node].status
       elseif c.edges[1] then
         g = EDGE_GROUP[c.edges[1].style]
@@ -211,7 +221,7 @@ function M.render(task, opts)
       local pend = lay.pending[n.id] ~= nil
       local lab = fit(M.label(n), tw) .. ' '
       sp[#sp + 1] = { s = #text, e = #text + #vim.trim(lab),
-        g = pend and 'pending' or title_group(n) }
+        g = pend and 'pending' or title_group(n, lay.reversed[n.id]) }
       text = text .. lab
       local k = n.origin == 'option' and 'opt' or (M.KIND_ABBR[n.kind] or n.kind)
       local kt = fit(k, 7)
@@ -229,6 +239,9 @@ function M.render(task, opts)
       if row.options then
         lab = row.undecided and (row.count .. ' possible paths')
           or ('1 of ' .. row.count .. ' chosen')
+      end
+      if row.reversed and row.reversed > 0 then
+        lab = lab .. ' · ' .. row.reversed .. ' reversed'
       end
       sp[#sp + 1] = { s = #text, e = #text + #lab,
         g = row.options and row.undecided and 'option' or 'dim' }
@@ -295,6 +308,38 @@ function M.outcomes(n)
   return out
 end
 
+-- Going back: a decision's choices and reopenings, a reversed option, a
+-- reverted step. Oldest first.
+function M.history(n)
+  local out = {}
+  local function at(x)
+    return os.date('%m-%d %H:%M', x)
+  end
+  for _, h in ipairs(n.history or {}) do
+    local what = (h.option or '?')
+      .. (h.title and (' "' .. h.title .. '"') or '')
+    if h.kind == 'chosen' then
+      out[#out + 1] = at(h.at) .. ' chosen ' .. what
+        .. (h.reason and (': ' .. h.reason) or '')
+    else
+      out[#out + 1] = at(h.at) .. ' reopened'
+        .. (h.option and (', ' .. what .. ' reversed') or '')
+        .. (h.reason and (': ' .. h.reason) or '')
+    end
+  end
+  if #out == 0 and n.status == 'reversed' and n.reversed then
+    out[1] = at(n.reversed) .. ' reversed'
+      .. (n.reason and (': ' .. n.reason) or '')
+  elseif n.reversed and not n.history then
+    out[#out + 1] = at(n.reversed) .. ' reversed (chosen again later)'
+  end
+  if n.status == 'reverted' and n.reverted then
+    out[#out + 1] = at(n.reverted) .. ' reverted'
+      .. (n.reason and (': ' .. n.reason) or '')
+  end
+  return out
+end
+
 -- Graph-only lines and the edge cell map, for golden files.
 function M.layout_dump(task)
   local lay = layout.layout(task)
@@ -304,6 +349,7 @@ function M.layout_dump(task)
     if row.node then
       tag = tag .. ' ' .. row.node
         .. (lay.pending[row.node] and ' (pending)' or '')
+        .. (lay.reversed[row.node] and ' (reversed)' or '')
     end
     local g = layout.graph_text(row)
     g = g .. string.rep(' ', math.max(0, 9 - width(g)))
@@ -346,6 +392,8 @@ M.ANSI = {
   header = '1;97',
   rule = '90',
   pending = '2;90',
+  reversed = '2;90',
+  reverted = '2;9;90',
 }
 
 function M.ansi(r, color)

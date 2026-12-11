@@ -1,0 +1,51 @@
+{"v": 1, "at": 1796990460, "t": "task.new", "task": "mid", "title": "Reopened: waiting again, all below dotted"}
+{"v": 1, "at": 1796990520, "t": "step.add", "task": "mid", "id": "a", "title": "read the code", "kind": "PLAN"}
+{"v": 1, "at": 1796990580, "t": "step.status", "task": "mid", "id": "a", "status": "done"}
+{"v": 1, "at": 1796990640, "t": "step.add", "task": "mid", "id": "d", "title": "your call", "kind": "PLAN", "after": ["a"], "status": "waiting"}
+{"v": 1, "at": 1796990700, "t": "step.add", "task": "mid", "id": "oA", "title": "cache in memory", "kind": "PLAN", "after": ["d"], "status": "option", "recommended": true}
+{"v": 1, "at": 1796990760, "t": "step.add", "task": "mid", "id": "oB", "title": "cache in redis", "kind": "PLAN", "after": ["d"], "status": "option"}
+{"v": 1, "at": 1796990820, "t": "step.add", "task": "mid", "id": "fin", "title": "report", "kind": "DOCS", "after": ["d"]}
+{"v": 1, "at": 1796990880, "t": "step.add", "task": "mid", "id": "a1", "title": "memory cache", "kind": "NEW", "after": ["oA"]}
+{"v": 1, "at": 1796990940, "t": "edge.add", "task": "mid", "from": "a1", "to": "fin"}
+{"v": 1, "at": 1796991000, "t": "step.add", "task": "mid", "id": "b1", "title": "redis cache", "kind": "NEW", "after": ["oB"]}
+{"v": 1, "at": 1796991060, "t": "edge.add", "task": "mid", "from": "b1", "to": "fin"}
+{"v": 1, "at": 1796991120, "t": "decide", "task": "mid", "id": "d", "option": "oA"}
+{"v": 1, "at": 1796991180, "t": "step.status", "task": "mid", "id": "a1", "status": "running"}
+{"v": 1, "at": 1796991240, "t": "step.status", "task": "mid", "id": "a1", "status": "done", "files": ["cache.go"]}
+{"v": 1, "at": 1796991300, "t": "decision.reopen", "task": "mid", "id": "d", "reason": "two replicas: memory cache goes stale"}
+{"v": 1, "at": 1796991360, "t": "step.status", "task": "mid", "id": "a1", "status": "reverted", "reason": "backed out with the reopen"}
+{"v": 1, "at": 1796991420, "t": "task.new", "task": "final", "title": "Reopened, then the other path chosen"}
+{"v": 1, "at": 1796991480, "t": "step.add", "task": "final", "id": "a", "title": "read the code", "kind": "PLAN"}
+{"v": 1, "at": 1796991540, "t": "step.status", "task": "final", "id": "a", "status": "done"}
+{"v": 1, "at": 1796991600, "t": "step.add", "task": "final", "id": "d", "title": "your call", "kind": "PLAN", "after": ["a"], "status": "waiting"}
+{"v": 1, "at": 1796991660, "t": "step.add", "task": "final", "id": "oA", "title": "cache in memory", "kind": "PLAN", "after": ["d"], "status": "option", "recommended": true}
+{"v": 1, "at": 1796991720, "t": "step.add", "task": "final", "id": "oB", "title": "cache in redis", "kind": "PLAN", "after": ["d"], "status": "option"}
+{"v": 1, "at": 1796991780, "t": "step.add", "task": "final", "id": "fin", "title": "report", "kind": "DOCS", "after": ["d"]}
+{"v": 1, "at": 1796991840, "t": "step.add", "task": "final", "id": "a1", "title": "memory cache", "kind": "NEW", "after": ["oA"]}
+{"v": 1, "at": 1796991900, "t": "edge.add", "task": "final", "from": "a1", "to": "fin"}
+{"v": 1, "at": 1796991960, "t": "step.add", "task": "final", "id": "b1", "title": "redis cache", "kind": "NEW", "after": ["oB"]}
+{"v": 1, "at": 1796992020, "t": "edge.add", "task": "final", "from": "b1", "to": "fin"}
+{"v": 1, "at": 1796992080, "t": "decide", "task": "final", "id": "d", "option": "oA"}
+{"v": 1, "at": 1796992140, "t": "step.status", "task": "final", "id": "a1", "status": "running"}
+{"v": 1, "at": 1796992200, "t": "step.status", "task": "final", "id": "a1", "status": "done", "files": ["cache.go"]}
+{"v": 1, "at": 1796992260, "t": "decision.reopen", "task": "final", "id": "d", "reason": "two replicas: memory cache goes stale"}
+{"v": 1, "at": 1796992320, "t": "step.status", "task": "final", "id": "a1", "status": "reverted", "reason": "backed out with the reopen"}
+{"v": 1, "at": 1796992380, "t": "decide", "task": "final", "id": "d", "option": "oB"}
+{"v": 1, "at": 1796992440, "t": "step.status", "task": "final", "id": "b1", "status": "running"}
+{"v": 1, "at": 1796992500, "t": "task.new", "task": "again", "title": "Reopened, option added, first option chosen again"}
+{"v": 1, "at": 1796992560, "t": "step.add", "task": "again", "id": "a", "title": "read the code", "kind": "PLAN"}
+{"v": 1, "at": 1796992620, "t": "step.status", "task": "again", "id": "a", "status": "done"}
+{"v": 1, "at": 1796992680, "t": "step.add", "task": "again", "id": "d", "title": "your call", "kind": "PLAN", "after": ["a"], "status": "waiting"}
+{"v": 1, "at": 1796992740, "t": "step.add", "task": "again", "id": "oA", "title": "cache in memory", "kind": "PLAN", "after": ["d"], "status": "option", "recommended": true}
+{"v": 1, "at": 1796992800, "t": "step.add", "task": "again", "id": "oB", "title": "cache in redis", "kind": "PLAN", "after": ["d"], "status": "option"}
+{"v": 1, "at": 1796992860, "t": "step.add", "task": "again", "id": "fin", "title": "report", "kind": "DOCS", "after": ["d"]}
+{"v": 1, "at": 1796992920, "t": "step.add", "task": "again", "id": "a1", "title": "memory cache", "kind": "NEW", "after": ["oA"]}
+{"v": 1, "at": 1796992980, "t": "edge.add", "task": "again", "from": "a1", "to": "fin"}
+{"v": 1, "at": 1796993040, "t": "decide", "task": "again", "id": "d", "option": "oA"}
+{"v": 1, "at": 1796993100, "t": "step.status", "task": "again", "id": "a1", "status": "running"}
+{"v": 1, "at": 1796993160, "t": "step.status", "task": "again", "id": "a1", "status": "done", "files": ["cache.go"]}
+{"v": 1, "at": 1796993220, "t": "decision.reopen", "task": "again", "id": "d", "reason": "two replicas: memory cache goes stale"}
+{"v": 1, "at": 1796993280, "t": "step.status", "task": "again", "id": "a1", "status": "reverted", "reason": "backed out with the reopen"}
+{"v": 1, "at": 1796993340, "t": "step.add", "task": "again", "id": "oC", "title": "no cache", "kind": "PLAN", "after": ["d"], "status": "option"}
+{"v": 1, "at": 1796993400, "t": "decide", "task": "again", "id": "d", "option": "oA", "reason": "one replica after all"}
+{"v": 1, "at": 1796993460, "t": "step.status", "task": "again", "id": "a1", "status": "running"}

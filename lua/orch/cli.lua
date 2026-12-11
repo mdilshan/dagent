@@ -18,6 +18,7 @@ local BOOL = {
   yes = true,
   global = true,
   nvim = true,
+  reopen = true,
 }
 
 local function parse(argv)
@@ -168,6 +169,7 @@ local STRIP = {
   waiting = '?',
   found = '!',
   added = '+',
+  reverted = '↺',
 }
 local STRIP_ANSI = {
   done = '32',
@@ -176,6 +178,7 @@ local STRIP_ANSI = {
   waiting = '33',
   found = '33',
   added = '34',
+  reverted = '90',
 }
 
 local function color_on(opt)
@@ -235,6 +238,7 @@ local VERB = {
   found = 'found',
   added = 'added',
   plan = 'planned',
+  revert = 'reverted',
 }
 
 function cmd.step(pos, opt)
@@ -267,6 +271,23 @@ function cmd.step(pos, opt)
     ev.kind = ev.kind or (t.nodes[id] and nil) or 'CHANGE'
     append(project, ev, opt)
     out(t.id .. '/' .. id)
+  elseif sub == 'revert' then
+    local id = pos[3]
+    if not id or not opt.reason then
+      fail('usage: orch step revert <id> --reason "why"')
+    end
+    local n = step_of(t, id)
+    if n.status ~= 'done' and n.status ~= 'running' then
+      fail(id .. ' is ' .. n.status .. '; only a done or running step'
+        .. ' is reverted')
+    end
+    append(project, {
+      t = 'step.status',
+      task = t.id,
+      id = id,
+      status = 'reverted',
+      reason = opt.reason,
+    }, opt)
   elseif VERB[sub] then
     local id = pos[3] or fail('usage: orch step ' .. sub .. ' <id>')
     step_of(t, id)
@@ -308,8 +329,8 @@ function cmd.step(pos, opt)
     append(project, { t = 'edge.remove', task = t.id, from = from, to = to },
       opt)
   else
-    fail('usage: orch step add|start|done|wait|drop|found|added|plan|link'
-      .. '|unlink')
+    fail('usage: orch step add|start|done|wait|drop|found|added|plan|revert'
+      .. '|link|unlink')
   end
 end
 
@@ -350,6 +371,23 @@ function cmd.decide(pos, opt)
   local st = load(project)
   local t = task_of(st, opt)
   local did, oid = pos[2], pos[3]
+  if opt.reopen then
+    if not did or oid or not opt.reason then
+      fail('usage: orch decide <decision-id> --reopen --reason "why"')
+    end
+    local d = step_of(t, did)
+    local chosen = d.answer and t.nodes[d.answer]
+    if not chosen or not chosen.chosen then
+      fail(did .. ' is not decided; nothing to reopen')
+    end
+    append(project, {
+      t = 'decision.reopen',
+      task = t.id,
+      id = did,
+      reason = opt.reason,
+    }, opt)
+    return
+  end
   if not did or not oid then
     fail('usage: orch decide <decision-id> <option-id>')
   end
@@ -474,6 +512,8 @@ function cmd.status(_, opt)
   out(table.concat(parts, ' '))
 end
 
+local going_back
+
 function cmd.show(pos, opt)
   local project = project_of(opt)
   local st = load(project)
@@ -481,6 +521,13 @@ function cmd.show(pos, opt)
   local r = render.render(t, { title_width = tonumber(opt.width) })
   for _, l in ipairs(render.ansi(r, color_on(opt))) do
     out(l)
+  end
+  local back = going_back(t)
+  if #back > 0 then
+    out('')
+    for _, l in ipairs(back) do
+      out('  ' .. l)
+    end
   end
   local sess = {}
   for _, s in pairs(st.sessions) do
@@ -548,7 +595,9 @@ local function brief(t, id)
   local s = n.status
   if n.origin == 'option' then
     s = n.chosen and 'chosen'
-      or (n.status == 'dropped' and 'not chosen' or 'option')
+      or (n.status == 'dropped' and 'not chosen')
+      or (n.status == 'reversed' and 'reversed')
+      or 'option'
   end
   return string.format('%s "%s" (%s)', id, n.title, s)
 end
@@ -612,12 +661,40 @@ local function ctx_step(project, t, n)
       add('option ' .. i, o)
     end
   end
+  local hist = render.history(n)
+  if #hist > 0 then
+    L[#L + 1] = '  history:'
+    for _, h in ipairs(hist) do
+      L[#L + 1] = '    ' .. h
+    end
+  end
+  local gone = layout.reversed(t)[n.id]
+  if gone and gone ~= n.id then
+    add('reversed', 'only reached through reversed option ' .. brief(t, gone))
+  end
   for i = #n.outcomes, 1, -1 do
     local o = n.outcomes[i]
     add('outcome', os.date('%m-%d %H:%M', o.at) .. ' ' .. o.kind .. ': '
       .. o.text)
   end
   add('path', root_path(t, n.id))
+  return L
+end
+
+-- The task's reopened decisions and reverted steps, oldest first.
+function going_back(t)
+  local L = {}
+  for _, e in ipairs(t.log) do
+    if e.kind == 'reopened' then
+      L[#L + 1] = string.format('↺ %s %s reopened, "%s" reversed%s',
+        os.date('%m-%d %H:%M', e.at), e.step, e.text or '',
+        e.reason and (': ' .. e.reason) or '')
+    elseif e.kind == 'reverted' then
+      L[#L + 1] = string.format('↺ %s %s "%s" reverted%s',
+        os.date('%m-%d %H:%M', e.at), e.step, e.text or '',
+        e.reason and (': ' .. e.reason) or '')
+    end
+  end
   return L
 end
 
@@ -638,6 +715,9 @@ local function ctx_task(project, t)
         .. (n.agent and (' · ' .. n.agent) or '')
         .. (n.reason and (' · ' .. n.reason) or '')
     end
+  end
+  for _, l in ipairs(going_back(t)) do
+    L[#L + 1] = '  ' .. l
   end
   return L
 end
@@ -760,6 +840,8 @@ orch: a live task graph for agent work (log: $ORCH_HOME or ~/.local/state/orch)
   orch step link|unlink <from> <to>   after a decision: after its options
   orch option <decision-id> "<title>" [--id ID] [--recommended] [--scope ..]
   orch decide <decision-id> <option-id> [--reason ..]
+  orch decide <decision-id> --reopen --reason "why"  back to waiting
+  orch step revert <id> --reason "why"         its work was backed out
   orch outcome <step> "<one line>" [--kind changed|decided]  a plan change
   orch log split|decided|added|dropped|found "<text>" [--step ID] [--reason]
   orch ctx <task>[/<step>]                          a node's context

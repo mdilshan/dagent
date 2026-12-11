@@ -1,0 +1,114 @@
+== task mid ==
+ 1 ✓         node a
+ 2 │         pad
+ 3 ?         node d
+ 4 ├┄╮       fork
+ 5 ↺ ┆       node oA (pending) (reversed)
+ 6 ├┄┼┄╮     fork
+ 7 ┆ ○ ┆     node oB (pending)
+ 8 ┆ ├┄┼┄╮   fork
+ 9 ┆ ┆ ↺ ┆   node a1 (pending) (reversed)
+10 ┆ ┆ ┆ ○   node b1 (pending)
+11 ├┄┴┄┴┄╯   join
+12 ○         node fin (pending)
+
+a -> d [edge] 2:1
+d -> oA [option] 4:1
+d -> oB [option] 4:1 4:2 4:3 5:3 6:3
+oA -> fin [option] 6:1 7:1 8:1 9:1 10:1 11:1
+oA -> a1 [option] 6:1 6:2 6:4 6:5 7:5 8:5
+oB -> fin [option] 8:3 9:3 10:3 11:1 11:2 11:3
+oB -> b1 [option] 8:3 8:4 8:6 8:7 9:7
+a1 -> fin [option] 10:5 11:1 11:2 11:4 11:5
+b1 -> fin [edge dotted] 11:1 11:2 11:4 11:6 11:7
+
+fixture ▸ Reopened: waiting again, all below dotted       1/4  !1
+─────────────────────────────────────────────────────────────
+ ✓         a read the code                PLAN
+ │
+ ?         d your call                    PLAN    WAITING
+ ├┄╮       2 possible paths · 1 reversed
+ ↺ ┆       cache in memory ↺              opt    reversed · two replicas: memory cache goes stale
+ ├┄┼┄╮     fork · in parallel
+ ┆ ○ ┆     cache in redis                 opt
+ ┆ ├┄┼┄╮   fork · in parallel
+ ┆ ┆ ↺ ┆   a1 memory cache                NEW    reverted · backed out with the reopen
+ ┆ ┆ ┆ ○   b1 redis cache                 NEW
+ ├┄┴┄┴┄╯   join
+ ○         fin report                     DOCS
+
+== task final ==
+ 1 ✓         node a
+ 2 │         pad
+ 3 ✓         node d
+ 4 ├─╮       fork
+ 5 ↺ │       node oA (reversed)
+ 6 ├┄┼┄╮     fork
+ 7 ┆ ○ ┆     node oB
+ 8 ┆ ├─┼─╮   fork
+ 9 ┆ │ ↺ │   node a1 (reversed)
+10 ┆ │ ┆ ◉   node b1
+11 ├┄┴┄┴─╯   join
+12 ○         node fin
+
+a -> d [edge] 2:1
+d -> oA [option] 4:1
+d -> oB [edge] 4:1 4:2 4:3 5:3 6:3
+oA -> fin [option] 6:1 7:1 8:1 9:1 10:1 11:1
+oA -> a1 [option] 6:1 6:2 6:4 6:5 7:5 8:5
+oB -> fin [edge] 8:3 9:3 10:3 11:1 11:2 11:3
+oB -> b1 [edge] 8:3 8:4 8:6 8:7 9:7
+a1 -> fin [option] 10:5 11:1 11:2 11:4 11:5
+b1 -> fin [edge] 11:1 11:2 11:4 11:6 11:7
+
+fixture ▸ Reopened, then the other path chosen            2/5  ◉1
+─────────────────────────────────────────────────────────────
+ ✓         a read the code                PLAN
+ │
+ ✓         d your call                    PLAN
+ ├─╮       1 of 2 chosen · 1 reversed
+ ↺ │       cache in memory ↺              opt    reversed · two replicas: memory cache goes stale
+ ├┄┼┄╮     fork · in parallel
+ ┆ ○ ┆     cache in redis                 opt    chosen
+ ┆ ├─┼─╮   fork · in parallel
+ ┆ │ ↺ │   a1 memory cache                NEW    reverted · backed out with the reopen
+ ┆ │ ┆ ◉   b1 redis cache                 NEW    running 22m
+ ├┄┴┄┴─╯   join
+ ○         fin report                     DOCS
+
+== task again ==
+ 1 ✓         node a
+ 2 │         pad
+ 3 ✓         node d
+ 4 ├┄┬┄╮     fork
+ 5 ○ ┆ ┆     node oA
+ 6 ├─┼─┼─╮   fork
+ 7 │ ✗ ┆ │   node oB
+ 8 │ ┆ ✗ │   node oC
+ 9 │ ┆ ┆ ◉   node a1
+10 ├┄┴┄┴─╯   join
+11 ○         node fin
+
+a -> d [edge] 2:1
+d -> oA [edge] 4:1
+d -> oB [option] 4:1 4:2 4:3 5:3 6:3
+d -> oC [option] 4:1 4:2 4:4 4:5 5:5 6:5 7:5
+oA -> fin [edge] 6:1 7:1 8:1 9:1 10:1
+oA -> a1 [edge] 6:1 6:2 6:4 6:6 6:7 7:7 8:7
+oB -> fin [option] 8:3 9:3 10:1 10:2 10:3
+oC -> fin [option] 9:5 10:1 10:2 10:4 10:5
+a1 -> fin [edge] 10:1 10:2 10:4 10:6 10:7
+
+fixture ▸ Reopened, option added, first option chosen again  2/5  ◉1
+─────────────────────────────────────────────────────────────
+ ✓         a read the code                PLAN
+ │
+ ✓         d your call                    PLAN
+ ├┄┬┄╮     1 of 3 chosen
+ ○ ┆ ┆     cache in memory ★              opt    chosen
+ ├─┼─┼─╮   fork · in parallel
+ │ ✗ ┆ │   cache in redis                 opt    not chosen
+ │ ┆ ✗ │   no cache                       opt    not chosen
+ │ ┆ ┆ ◉   a1 memory cache                NEW    running 11m
+ ├┄┴┄┴─╯   join
+ ○         fin report                     DOCS

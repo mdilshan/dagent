@@ -42,6 +42,7 @@ local HL = {
   OrchSelEdge = 'Special',
   OrchSelNeighbor = 'Visual',
   OrchPending = 'Comment',
+  OrchReversed = 'Comment',
 }
 
 local function hl_name(g)
@@ -55,6 +56,13 @@ local function set_highlights()
   for name, link in pairs(HL) do
     api.nvim_set_hl(0, name, { link = link, default = true })
   end
+  local c = api.nvim_get_hl(0, { name = 'Comment', link = false })
+  api.nvim_set_hl(0, 'OrchReverted', {
+    fg = c.fg,
+    ctermfg = c.ctermfg,
+    strikethrough = true,
+    default = true,
+  })
 end
 
 -- One watched log per project, shared by graph buffers and the status.
@@ -528,6 +536,14 @@ function M.detail(v)
   end
   add('started', ts(n.started))
   add('finished', ts(n.finished))
+  local hist = render.history(n)
+  if #hist > 0 then
+    L[#L + 1] = ''
+    L[#L + 1] = 'history'
+    for _, h in ipairs(hist) do
+      L[#L + 1] = '  ' .. h
+    end
+  end
   local oc = render.outcomes(n)
   if #oc > 0 then
     L[#L + 1] = ''
@@ -675,6 +691,8 @@ local LEGEND = {
   '  ✓  done            ◉  running now     ?  waiting on you',
   '  ○  planned         ✗  dropped / not chosen',
   '  !  found on the way           +  added mid-task',
+  '  ↺  went back: a reversed choice, or a step whose work was reverted',
+  '     (drawn dimmed with the reason; the path stays to show we were there)',
   '  The graph is read-only: talk about a step in the chat (y, then paste).',
   '',
   ' Lines',
@@ -1046,6 +1064,7 @@ local GLYPH = {
   waiting = '?',
   found = '!',
   added = '+',
+  reverted = '↺',
 }
 local GLYPH_HL = {
   done = 'OrchDone',
@@ -1054,6 +1073,7 @@ local GLYPH_HL = {
   waiting = 'OrchWaiting',
   found = 'OrchFound',
   added = 'OrchAdded',
+  reverted = 'OrchReversed',
 }
 local STRIP_MAX = 16
 

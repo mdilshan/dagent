@@ -81,6 +81,23 @@ Until the human decides, everything below the decision is drawn dotted.
 Do not continue that branch until they answer, in the chat; then record
 it with `orch decide 7 o1`.
 
+## Going back
+
+When an accepted path proves wrong while you implement it, do not
+silently drop steps and add new ones. Go back on the record:
+
+```sh
+orch decide 7 --reopen --reason "two replicas: memory cache goes stale"
+orch step revert 8 --reason "removed cache.go"   # each backed-out step
+```
+
+The reopened decision is a decision point again: its old choice shows
+as reversed (↺) and everything below it is dotted. Stop that branch, put
+it to the human in the chat, and wait. Record their answer as usual with
+`orch decide 7 o2` (an earlier choice can be chosen again; new options
+can be added with `orch option`). Steps you did not revert stay as they
+are.
+
 ## Talking about the graph
 
 The graph is read-only for the human; the chat is the conversation. When

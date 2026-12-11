@@ -6,6 +6,9 @@ one line per step with git/jj-style lanes: forks `├─┬─╮`, joins `├�
 dead ends `✗` `!`, and a decision's options as dotted `┄ ┆` branches.
 Everything below a decision still waiting on you is dotted and dimmed;
 once you decide, the chosen path turns solid and the others are struck.
+Going back keeps the history: a reopened decision's old choice and the
+steps only it led to stay drawn, dimmed and marked `↺` with the reason,
+and a step whose work was backed out is `↺` reverted.
 The graph is read-only: you talk to the agent in the chat, and `y` on a
 node copies a token (`@orch:<task>/<step>`) that brings the node's
 context into the chat with it.
@@ -156,6 +159,8 @@ orch status          # ◉2 !1 5/8  (--all: every project, as tmux shows)
 orch ctx tj2ywnoor/fees   # one node's context (what a mention brings)
 orch outcome 3 "Changed: split" --kind changed   # (agents) a plan change
 orch step unlink 4 6 # (agents) take a wrong edge out
+orch decide 7 --reopen --reason "why"   # (agents) back to waiting, ↺
+orch step revert 8 --reason "why"       # (agents) its work backed out, ↺
 orch json            # lines, node -> line, edge cells (for other clients)
 orch help
 ```
@@ -190,13 +195,17 @@ One JSON object per line. Common fields: `v` (1), `t` (type), `at`
 | `edge.add` | task, from, to (from a decision with options: after each option) |
 | `edge.remove` | task, from, to (same rule) |
 | `decide` | task, id (decision), option, reason |
+| `decision.reopen` | task, id (decision), reason: the chosen option becomes `reversed`, the decision waits again |
 | `outcome` | outcome (id), task, step, kind (changed, decided; old logs also clarified, declined), text, by |
 | `note`, `note.handled`, `note.seen`, `delivered` | retired; old lines still load (an old `type: answer` note folds as a clarified outcome) |
 | `plan` | task, kind (split, decided, …), text, step, reason |
 | `hook` | e: the Claude Code hook payload (slimmed when jq is present) |
 
 Statuses: planned, running, done, waiting (on you), dropped, found,
-added, option. Unknown types and fields are ignored, so old logs keep
+added, option, reversed (an option chosen, then reopened), reverted (a
+step whose work was backed out, `step.status` with a reason). Glyphs:
+`✓ ◉ ○ ? ✗ ! +`, and `↺` for reversed and reverted.
+Unknown types and fields are ignored, so old logs keep
 loading as the format grows. A later web view or portfolio board can
 read the same files; `orch json` shows the shape a client gets.
 

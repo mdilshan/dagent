@@ -12,6 +12,8 @@ M.STATUSES = {
   found = 1,
   added = 1,
   option = 1,
+  reversed = 1,
+  reverted = 1,
 }
 M.NOTE_TYPES = { comment = 1, concern = 1, suggest = 1, question = 1 }
 M.OUTCOME_KINDS = { decided = 1, clarified = 1, changed = 1, declined = 1 }
@@ -170,6 +172,23 @@ local function attach(t, from, to, at)
   end
 end
 
+-- Whether step gid, a child of option oid, is one every path joins into:
+-- another option of decision d leads to it too, or oid is the only one.
+local function joins(t, d, oid, gid)
+  local g = t.nodes[gid]
+  local others = 0
+  for _, cid in ipairs(d.children) do
+    local c = t.nodes[cid]
+    if cid ~= oid and c and c.origin == 'option' then
+      others = others + 1
+      if vim.tbl_contains(c.children, gid) then
+        return true
+      end
+    end
+  end
+  return others == 0 and g and g.status ~= 'reverted'
+end
+
 local function add_files(n, files)
   if type(files) == 'string' then
     files = vim.split(files, ',', { trimempty = true })
@@ -208,6 +227,9 @@ local function set_status(st, t, n, status, at, ev)
     log_entry(t, at, 'found', n.id, n.title, ev.reason)
   elseif status == 'added' and prev ~= 'added' then
     log_entry(t, at, 'added', n.id, n.title, ev.reason)
+  elseif status == 'reverted' and prev ~= 'reverted' then
+    n.reverted = at
+    log_entry(t, at, 'reverted', n.id, n.title, ev.reason)
   end
   if ev.session then
     local s = st.sessions[ev.session]
@@ -283,7 +305,9 @@ handlers['step.add'] = function(st, ev, at)
           keep[#keep + 1] = cid
           if c and c.origin == 'option' and cid ~= n.id then
             for _, gid in ipairs(c.children) do
-              link(t, n.id, gid, at)
+              if c.status ~= 'reversed' or joins(t, d, cid, gid) then
+                link(t, n.id, gid, at)
+              end
             end
           end
         end
@@ -323,6 +347,10 @@ handlers['decide'] = function(st, ev, at)
   local chosen
   for _, cid in ipairs(d.children) do
     local c = t.nodes[cid]
+    if c and c.status == 'reversed' and cid == ev.option then
+      c.reason = nil
+      c.status = 'option'
+    end
     if c and c.status == 'option' then
       if cid == ev.option then
         c.status = 'planned'
@@ -341,6 +369,17 @@ handlers['decide'] = function(st, ev, at)
   d.finished = at
   d.answer = ev.option
   d.updated = at
+  if d.reopened then
+    d.reason = nil
+  end
+  d.history = d.history or {}
+  d.history[#d.history + 1] = {
+    at = at,
+    kind = 'chosen',
+    option = ev.option,
+    title = chosen and chosen.title,
+    reason = ev.reason,
+  }
   if ev.note then
     handlers.note(st, {
       note = ev.note,
@@ -363,6 +402,47 @@ handlers['decide'] = function(st, ev, at)
     chosen and chosen.title or tostring(ev.option),
     ev.reason
   )
+end
+
+-- A decided decision goes back to waiting. The chosen option is reversed
+-- (it stays drawn, and can be chosen again); the others are options again.
+handlers['decision.reopen'] = function(st, ev, at)
+  local t = task_get(st, ev.task, at, ev)
+  local d = node_get(t, ev.id, at)
+  local was
+  for _, cid in ipairs(d.children) do
+    local c = t.nodes[cid]
+    if c and c.origin == 'option' then
+      if c.chosen then
+        c.chosen = nil
+        c.status = 'reversed'
+        c.reason = ev.reason
+        c.reversed = at
+        c.updated = at
+        was = c
+      elseif c.status == 'dropped' and c.reason == 'not chosen' then
+        c.status = 'option'
+        c.reason = nil
+        c.finished = nil
+        c.updated = at
+      end
+    end
+  end
+  d.status = 'waiting'
+  d.answer = nil
+  d.finished = nil
+  d.reopened = at
+  d.reason = ev.reason and ('reopened: ' .. ev.reason) or 'reopened'
+  d.updated = at
+  d.history = d.history or {}
+  d.history[#d.history + 1] = {
+    at = at,
+    kind = 'reopened',
+    option = was and was.id,
+    title = was and was.title,
+    reason = ev.reason,
+  }
+  log_entry(t, at, 'reopened', d.id, was and was.title or d.title, ev.reason)
 end
 
 local function handle(st, ids, at, o)
@@ -595,7 +675,13 @@ function M.counts(t)
   local total, done, running, waiting = 0, 0, 0, 0
   for _, id in ipairs(t.order) do
     local s = t.nodes[id].status
-    if s ~= 'dropped' and s ~= 'option' and s ~= 'found' then
+    if
+      s ~= 'dropped'
+      and s ~= 'option'
+      and s ~= 'found'
+      and s ~= 'reversed'
+      and s ~= 'reverted'
+    then
       total = total + 1
       if s == 'done' then
         done = done + 1
