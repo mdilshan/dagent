@@ -116,9 +116,24 @@ local function edge_style(nodes, from, to, gone)
   return 'edge'
 end
 
+-- Decisions with options go after their siblings, so an option fork opens
+-- at the edge with no sibling lane to cross. Other steps, options among
+-- them, keep their order: moving a leaf first would push the trunk right.
+local function rank(nodes, id)
+  if nodes[id].origin == 'option' then
+    return 0
+  end
+  for _, c in ipairs(nodes[id].children) do
+    if nodes[c] and nodes[c].origin == 'option' then
+      return 1
+    end
+  end
+  return 0
+end
+
 -- Order: Kahn's algorithm. Among ready nodes, the one that became ready
--- on the earliest row goes first, then creation order. This finishes the
--- branches of a fork before continuing below it.
+-- on the earliest row goes first, then by rank, then creation order. This
+-- finishes the branches of a fork before continuing below it.
 local function order(task)
   local nodes = task.nodes
   local indeg, ready, out = {}, {}, {}
@@ -131,15 +146,24 @@ local function order(task)
     end
     indeg[id] = n
     if n == 0 then
-      ready[#ready + 1] = { id = id, row = 0, seq = nodes[id].seq }
+      ready[#ready + 1] =
+        { id = id, row = 0, rank = rank(nodes, id), seq = nodes[id].seq }
     end
   end
   local done = {}
+  local function before(r, b)
+    if r.row ~= b.row then
+      return r.row < b.row
+    end
+    if r.rank ~= b.rank then
+      return r.rank < b.rank
+    end
+    return r.seq < b.seq
+  end
   local function pop()
     local bi
     for i, r in ipairs(ready) do
-      local b = bi and ready[bi]
-      if not b or r.row < b.row or (r.row == b.row and r.seq < b.seq) then
+      if not bi or before(r, ready[bi]) then
         bi = i
       end
     end
@@ -156,7 +180,8 @@ local function order(task)
       if nodes[c] then
         indeg[c] = indeg[c] - 1
         if indeg[c] == 0 then
-          ready[#ready + 1] = { id = c, row = #out, seq = nodes[c].seq }
+          ready[#ready + 1] =
+            { id = c, row = #out, rank = rank(nodes, c), seq = nodes[c].seq }
         end
       end
     end
@@ -253,7 +278,7 @@ function M.layout(task)
     return row
   end
 
-  local prev_kind
+  local prev_kind, prev_id
   for _, id in ipairs(order(task)) do
     local n = nodes[id]
     local incoming = {}
@@ -281,7 +306,8 @@ function M.layout(task)
           active = active + 1
         end
       end
-      if prev_kind == 'node' and active == 1 then
+      if prev_kind == 'node' and active == 1
+        and lanes[col].from == prev_id then
         local row = new_row('pad', #lanes)
         draw_verticals(row, {})
         finish(row)
@@ -371,6 +397,18 @@ function M.layout(task)
         kids[#kids + 1] = c
       end
     end
+    -- Lanes left to right in the order the kids are drawn.
+    local at = {}
+    for i, c in ipairs(kids) do
+      at[c] = i
+    end
+    table.sort(kids, function(a, b)
+      local ra, rb = rank(nodes, a), rank(nodes, b)
+      if ra ~= rb then
+        return ra < rb
+      end
+      return at[a] < at[b]
+    end)
     if #kids == 1 then
       lanes[col] = get_edge(id, kids[1])
     elseif #kids > 1 then
@@ -455,7 +493,7 @@ function M.layout(task)
       finish(frow)
     end
     trim()
-    prev_kind = 'node'
+    prev_kind, prev_id = 'node', id
     if rows[#rows].kind ~= 'node' then
       prev_kind = rows[#rows].kind
     end

@@ -1,0 +1,10 @@
+{"v": 1, "at": 1796999272, "t": "task.new", "task": "sib", "title": "Decision beside parked found steps"}
+{"v": 1, "at": 1796999272, "t": "step.add", "task": "sib", "id": "prove", "title": "Prove on :5100", "kind": "TEST", "status": "done"}
+{"v": 1, "at": 1796999273, "t": "step.add", "task": "sib", "id": "report", "title": "Report to you", "kind": "DOCS", "after": ["prove"]}
+{"v": 1, "at": 1797005530, "t": "step.add", "task": "sib", "id": "colddup", "title": "Cold first sort", "kind": "CHANGE", "after": ["prove"], "status": "found", "reason": "3 cold runs differ"}
+{"v": 1, "at": 1797005530, "t": "step.status", "task": "sib", "id": "colddup", "status": "waiting", "reason": "which fix"}
+{"v": 1, "at": 1797005530, "t": "step.add", "task": "sib", "id": "m1", "title": "Merge pass", "kind": "PLAN", "after": ["colddup"], "status": "option", "recommended": true}
+{"v": 1, "at": 1797005530, "t": "step.add", "task": "sib", "id": "m2", "title": "Same call", "kind": "PLAN", "after": ["colddup"], "status": "option"}
+{"v": 1, "at": 1797005530, "t": "step.add", "task": "sib", "id": "m3", "title": "Leave it", "kind": "PLAN", "after": ["colddup"], "status": "option"}
+{"v": 1, "at": 1797005530, "t": "step.add", "task": "sib", "id": "f1", "title": "Selling products", "kind": "CHANGE", "after": ["prove"], "status": "found"}
+{"v": 1, "at": 1797005530, "t": "step.add", "task": "sib", "id": "f2", "title": "No price written", "kind": "CHANGE", "after": ["prove"], "status": "found"}

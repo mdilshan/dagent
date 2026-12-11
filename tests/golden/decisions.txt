@@ -76,24 +76,24 @@ fixture ▸ Decision made: chosen path solid              2/6
  3 ○         node b
  4 │         pad
  5 ○         node c
- 6 ├┄┬─╮     fork
- 7 ? ┆ │     node d
- 8 ├┄┼┄┼┄╮   fork
- 9 ┆ ┆ ○ ┆   node w
-10 ○ ┆   ┆   node o1 (pending)
-11 ┆ ┆   ○   node o2 (pending)
-12 ├┄┴┄┄┄╯   join
+ 6 ├─┬─╮     fork
+ 7 ┆ ○ │     node w
+ 8 ┆   ?     node d
+ 9 ┆   ├┄╮   fork
+10 ┆   ○ ┆   node o1 (pending)
+11 ┆   ┆ ○   node o2 (pending)
+12 ├┄┄┄┴┄╯   join
 13 ○         node z (pending)
 
 a -> b [edge] 2:1
 b -> c [edge] 4:1
-c -> d [edge] 6:1
-c -> z [edge dotted] 6:1 6:2 6:3 7:3 8:3 9:3 10:3 11:3 12:1 12:2 12:3
-c -> w [edge] 6:1 6:2 6:4 6:5 7:5 8:5
-d -> o1 [option] 8:1 9:1
-d -> o2 [option] 8:1 8:2 8:4 8:6 8:7 9:7 10:7
-o1 -> z [option] 11:1 12:1
-o2 -> z [option] 12:1 12:2 12:4 12:5 12:6 12:7
+c -> z [edge dotted] 6:1 7:1 8:1 9:1 10:1 11:1 12:1
+c -> w [edge] 6:1 6:2 6:3
+c -> d [edge] 6:1 6:2 6:4 6:5 7:5
+d -> o1 [option] 9:5
+d -> o2 [option] 9:5 9:6 9:7 10:7
+o1 -> z [option] 11:5 12:1 12:2 12:3 12:4 12:5
+o2 -> z [option] 12:1 12:2 12:3 12:4 12:6 12:7
 
 fixture ▸ Link, attach after options, unlink              0/6  !1
 ─────────────────────────────────────────────────────────────
@@ -102,11 +102,11 @@ fixture ▸ Link, attach after options, unlink              0/6  !1
  ○         b b                            CHG
  │
  ○         c c                            CHG
- ├┄┬─╮     fork · in parallel
- ? ┆ │     d pick one                     PLAN    WAITING
- ├┄┼┄┼┄╮   2 possible paths
- ┆ ┆ ○ ┆   w linked then unlinked         CHG
- ○ ┆   ┆   yes                            opt
- ┆ ┆   ○   no                             opt
- ├┄┴┄┄┄╯   join
+ ├─┬─╮     fork · in parallel
+ ┆ ○ │     w linked then unlinked         CHG
+ ┆   ?     d pick one                     PLAN    WAITING
+ ┆   ├┄╮   2 possible paths
+ ┆   ○ ┆   yes                            opt
+ ┆   ┆ ○   no                             opt
+ ├┄┄┄┴┄╯   join
  ○         z after the decision           CHG

@@ -50,8 +50,7 @@ fixture ▸ Long branch rejoins                         0/5
  6 │ ○ │     node y2
  7 ├─┼─╯     join
  8 ○ │       node w
- 9   │       pad
-10   ○       node y3
+ 9   ○       node y3
 
 a -> x [edge] 2:1
 a -> y [edge] 2:1 2:2 2:3 3:3
@@ -59,7 +58,7 @@ a -> z [edge] 2:1 2:2 2:4 2:5 3:5 4:5
 x -> w [edge] 4:1 5:1 6:1 7:1
 y -> y2 [edge] 5:3
 z -> w [edge] 6:5 7:1 7:2 7:4 7:5
-y2 -> y3 [edge] 7:3 8:3 9:3
+y2 -> y3 [edge] 7:3 8:3
 
 fixture ▸ Join crosses a live lane                      0/7
 ───────────────────────────────────────────────────────────
@@ -71,7 +70,6 @@ fixture ▸ Join crosses a live lane                      0/7
  │ ○ │   y2 step y2                     CHG
  ├─┼─╯   join
  ○ │     w step w                       CHG
-   │
    ○     y3 step y3                     CHG
 
 == task roots ==

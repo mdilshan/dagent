@@ -1,0 +1,32 @@
+== task sib ==
+ 1 ✓         node prove
+ 2 ├─┬─┬─╮   fork
+ 3 ○ │ │ │   node report
+ 4   ! │ │   node f1
+ 5     ! │   node f2
+ 6       ?   node colddup
+ 7       ├┄┬┄╮ fork
+ 8       ○ ┆ ┆ node m1 (pending)
+ 9         ○ ┆ node m2 (pending)
+10           ○ node m3 (pending)
+
+prove -> report [edge] 2:1
+prove -> f1 [found] 2:1 2:2 2:3 3:3
+prove -> f2 [found] 2:1 2:2 2:4 2:5 3:5 4:5
+prove -> colddup [found] 2:1 2:2 2:4 2:6 2:7 3:7 4:7 5:7
+colddup -> m1 [option] 7:7
+colddup -> m2 [option] 7:7 7:8 7:9 8:9
+colddup -> m3 [option] 7:7 7:8 7:10 7:11 8:11 9:11
+
+fixture ▸ Decision beside parked found steps                  1/3  !1
+─────────────────────────────────────────────────────────────────
+ ✓             prove Prove on :5100           TEST
+ ├─┬─┬─╮       fork · in parallel
+ ○ │ │ │       report Report to you           DOCS
+   ! │ │       Found: Selling products        CHG    parked · ends here
+     ! │       Found: No price written        CHG    parked · ends here
+       ?       Found: Cold first sort         CHG     WAITING
+       ├┄┬┄╮   3 possible paths
+       ○ ┆ ┆   Merge pass ★                   opt    recommended
+         ○ ┆   Same call                      opt
+           ○   Leave it                       opt
