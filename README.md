@@ -48,8 +48,10 @@ writers do not interleave (Linux, local filesystem; the hook keeps lines
 at or below 64 KiB, the CLI's are small).
 
 The project is the name of the git root of the working directory
-(`$ORCH_PROJECT` overrides it). Two clones in two directories are two
-projects.
+(`$ORCH_PROJECT` overrides it). The first writer records the root's path
+in `<project>/root`; another clone with the same name gets the name plus
+6 hex of the sha256 of its path (`routeflow-3f9a1c`), so two clones are
+two projects and never share a log.
 
 ## Requirements
 
@@ -95,7 +97,15 @@ cancel`. Then:
 - `:Orch [task]`: the graph in a right split (current project, latest
   open task, or the task id / title given). Updates live: the log is
   watched with `vim.uv` fs_event, with a 2 s stat poll as a fallback.
-- `:Orch tasks`: every task across projects; `↵` opens one.
+- `:Orch all`: the portfolio, from any Neovim in any project. Every
+  task of every project, one line each with its step strip (●◉?○),
+  done/total and running/waiting counts; what is waiting on you
+  (sessions and decision steps) on top; the footer shows the full path
+  of the project under the cursor. Live: each project's log is watched,
+  and the state dir too, so a new project shows up without a restart.
+  `↵` opens that task's graph in the same split, `⌫` there comes back.
+  Notes and answers go to that task's own project log, so its sessions
+  get them through their inbox hook. (`:Orch tasks` is the same.)
 - `:Orch note`: comment on the selected step.
 
 | Key | Does |
@@ -107,7 +117,7 @@ cancel`. Then:
 | `a` | answer the selected (or parent) decision by picking an option |
 | `o` | the step's files into the quickfix list, the first opened in the previous window |
 | `z` | fold / unfold runs of done steps |
-| `t` | tasks list |
+| `⌫` / `t` | all projects (`:Orch all`) |
 | `r` / `q` | redraw / close |
 
 Highlight groups (`OrchDone`, `OrchRunning`, `OrchWaiting`, `OrchEdge`,
@@ -118,7 +128,7 @@ Highlight groups (`OrchDone`, `OrchRunning`, `OrchWaiting`, `OrchEdge`,
 ```sh
 orch show            # the graph, coloured when stdout is a terminal
 orch tasks           # PROJECT  ID  TASK  STRIP, open tasks
-orch status          # ◉2 !1 5/8
+orch status          # ◉2 !1 5/8  (--all: every project, as tmux shows)
 orch json            # lines, node -> line, edge cells (for other clients)
 orch help
 ```
