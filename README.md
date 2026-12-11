@@ -84,7 +84,10 @@ cancel`. Then:
 - `:Orch init claude-code tmux path global` picks parts; no args means
   the first three, per project.
 - `:Orch uninit [parts]` removes exactly orch's hook entries (by command
-  path) and the tmux block; `path` removes the link only when named.
+  path). With no parts it removes this project's hooks, and the tmux
+  block only if no other known project (or the global settings) still
+  has orch hooks; the plan says which. `tmux` and `path` named remove
+  the block and the link regardless.
   When nothing else changed, the file is put back byte for byte.
 - `:Orch doctor` checks each part and prints ✓/✗ with the fix.
 - The same from a shell: `orch init|uninit|doctor [parts] [--yes]`.

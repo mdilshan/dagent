@@ -745,15 +745,61 @@ function M.options(mode, words, flags)
     end
   end
   if next(o.parts) == nil then
-    o.parts = { ['claude-code'] = true, tmux = true }
+    o.parts = { ['claude-code'] = true }
     if mode == 'init' then
-      o.parts.path = true
+      o.parts.tmux, o.parts.path = true, true
+    else
+      o.tmux_if_last = true
     end
   end
   local dir = flags.dir or uv.cwd()
   o.root = log.repo_root(dir)
   o.git = exists(o.root .. '/.git')
   return o
+end
+
+-- The settings files, other than the one this uninit edits, that still
+-- hold orch hooks: every project root the logs recorded, and the global.
+local function others_with_hooks(o)
+  local mine = realpath(settings_path(o)) or settings_path(o)
+  local files = { home() .. '/.claude/settings.json' }
+  for _, p in ipairs(log.projects()) do
+    local r = log.root_of(p)
+    if r then
+      files[#files + 1] = r .. '/.claude/settings.local.json'
+    end
+  end
+  local out, seen = {}, {}
+  for _, f in ipairs(files) do
+    local rf = realpath(f) or f
+    if rf ~= mine and not seen[rf] then
+      seen[rf] = true
+      local have = count_ours(f)
+      if have and have > 0 then
+        out[#out + 1] = tilde(f)
+      end
+    end
+  end
+  return out
+end
+
+-- Plain uninit takes the machine-wide tmux block only with the last
+-- project's hooks; naming tmux takes it regardless.
+local function tmux_if_last(o)
+  local others = others_with_hooks(o)
+  if #others == 0 then
+    local a = tmux_action('uninit')
+    table.insert(a.notes, 1, 'removed: no other project has orch hooks')
+    return a
+  end
+  return {
+    part = 'tmux',
+    title = tilde(M.tmux_conf()),
+    preview = {},
+    notes = { 'still used by: ' .. table.concat(others, ', ') },
+    unchanged = 'kept: other projects still have orch hooks'
+      .. ' (orch uninit tmux removes it anyway)',
+  }
 end
 
 function M.plan(mode, o)
@@ -773,6 +819,9 @@ function M.plan(mode, o)
     if o.parts[p] then
       plan[#plan + 1] = make[p]()
     end
+  end
+  if o.tmux_if_last then
+    plan[#plan + 1] = tmux_if_last(o)
   end
   return plan
 end
