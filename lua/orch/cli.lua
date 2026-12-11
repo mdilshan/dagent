@@ -377,7 +377,7 @@ function cmd.note(pos, opt)
     step = step,
     type = typ,
     text = text,
-    about = typ == 'question' and n.title or nil,
+    about = n.title,
     by = opt.by or 'human',
     session = to or vim.NIL,
   }, {})
@@ -402,24 +402,77 @@ local function find_note(id, opt)
   fail('no note ' .. id)
 end
 
+local OUTCOME_USAGE = 'usage: orch outcome <step> "<one line>"'
+  .. ' [--for <note-id>[,<id>]] [--kind decided|clarified|changed|declined]'
+
+function cmd.outcome(pos, opt)
+  local step, text = pos[2], pos[3]
+  if not step or not text then
+    fail(OUTCOME_USAGE)
+  end
+  local kind = opt.kind or 'clarified'
+  if not model.OUTCOME_KINDS[kind] then
+    fail('kind must be decided, clarified, changed or declined')
+  end
+  local ids = split_list(opt['for'])
+  local project, st, t
+  if ids then
+    local note
+    project, st, note = find_note(ids[1], opt)
+    t = st.tasks[note.task]
+    for _, id in ipairs(ids) do
+      if not st.notes[id] then
+        fail('no note ' .. id .. ' in project ' .. project)
+      end
+    end
+  else
+    project = project_of(opt)
+    st = load(project)
+    t = task_of(st, opt)
+  end
+  step_of(t, step)
+  local oid = log.new_id('o')
+  append(project, {
+    t = 'outcome',
+    outcome = oid,
+    task = t.id,
+    step = step,
+    kind = kind,
+    text = text,
+    ['for'] = ids,
+    by = opt.by or 'agent',
+  }, opt)
+  out(oid)
+end
+
+function cmd.handled(pos, opt)
+  local ids = vim.list_slice(pos, 2)
+  if #ids == 0 then
+    fail('usage: orch handled <note-id> [<note-id> ...]')
+  end
+  local project, st = find_note(ids[1], opt)
+  for _, id in ipairs(ids) do
+    if not st.notes[id] then
+      fail('no note ' .. id .. ' in project ' .. project)
+    end
+  end
+  append(project, { t = 'note.handled', notes = ids }, opt)
+end
+
+-- Retired: kept so old instructions still work. Records the text as a
+-- clarified outcome for the note's step.
 function cmd.reply(pos, opt)
   local id, text = pos[2], pos[3]
   if not id or not text then
-    fail('usage: orch reply <note-id> "<text>"')
+    fail('usage: orch outcome <step> "<one line>" --for <note-id>')
   end
-  local project, _, q = find_note(id, opt)
-  local aid = log.new_id('n')
-  append(project, {
-    t = 'note',
-    note = aid,
-    task = q.task,
-    step = q.step,
-    type = 'answer',
-    text = text,
-    by = 'agent',
-    reply_to = id,
-  }, opt)
-  out(aid)
+  local _, _, q = find_note(id, opt)
+  io.stderr:write('orch: reply is retired; answer in the chat and use: orch'
+    .. ' outcome <step> "<one line>" --for <id> (recorded as clarified)\n')
+  opt['for'] = id
+  opt.kind = 'clarified'
+  opt.task = q.task
+  return cmd.outcome({ 'outcome', q.step, text }, opt)
 end
 
 function cmd.thread(pos, opt)
@@ -429,9 +482,9 @@ function cmd.thread(pos, opt)
   local step = pos[2] or fail('usage: orch thread <step>')
   local n = step_of(t, step)
   out(n.id .. ' · ' .. n.title)
-  local lines = render.thread(n)
+  local lines = render.outcomes(n)
   if #lines == 0 then
-    out('  no notes')
+    out('  no outcomes or open notes')
   end
   for _, l in ipairs(lines) do
     out(l)
@@ -463,15 +516,13 @@ local function inbox_text(notes)
   }
   for _, n in ipairs(notes) do
     local where = n.step and (' on step ' .. n.step) or ''
-    if n.type == 'question' then
-      lines[#lines + 1] = string.format(
-        '- question %s%s%s: %s (answer: orch reply %s "...")',
-        n.id, where, n.about and (' "' .. n.about .. '"') or '',
-        n.text, n.id)
-    else
-      lines[#lines + 1] = string.format('- %s%s: %s', n.type, where, n.text)
-    end
+    lines[#lines + 1] = string.format('- %s%s%s, %s: %s', n.id, where,
+      n.about and (' "' .. n.about .. '"') or '', n.type, n.text)
   end
+  lines[#lines + 1] = 'Bring each into the chat: quote it and answer there.'
+    .. ' Then update the graph: change steps if the answer changes the plan,'
+    .. ' and record the result with orch outcome <step> "<one line>"'
+    .. ' --for <id> (or orch handled <id>).'
   return table.concat(lines, '\n')
 end
 
@@ -688,8 +739,10 @@ orch: a live task graph for agent work (log: $ORCH_HOME or ~/.local/state/orch)
   orch decide <decision-id> <option-id> [--reason ..]
   orch note <step> "<text>" [--type comment|concern|suggest|question]
         [--to SESSION]
-  orch reply <note-id> "<text>"                     answer a question
-  orch thread <step>                                a step's notes
+  orch outcome <step> "<one line>" [--for <note-id>]
+        [--kind decided|clarified|changed|declined]  a note's result
+  orch handled <note-id> [..]                       handled in chat only
+  orch thread <step>                                outcomes and open notes
   orch log split|decided|added|dropped|found "<text>" [--step ID] [--reason]
   orch inbox [<session>] [--hook] [--peek]
   orch status [--all] [--cwd DIR] [--tmux]

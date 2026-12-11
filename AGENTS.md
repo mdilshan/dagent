@@ -80,15 +80,25 @@ with `orch decide 7 o1`.
 
 ## Notes from the human
 
-Comments, concerns, suggestions and decisions arrive in your context as
-"Notes from the human on your orch task graph" (a hook delivers them
-once). Act on them, and if one changes the plan, record that change as
-above. `orch inbox` prints any that are still waiting.
+The chat is the conversation; the graph is the plan and its outcomes.
 
-Questions arrive the same way, each with its note id and the step it is
-about. Answer each with `orch reply <id> "…"` (short, plain words); it
-shows on that step in the graph. In an interactive session, also answer
-briefly in chat.
+Questions, comments, concerns, suggestions and decisions arrive in your
+context as "Notes from the human on your orch task graph" (a hook
+delivers them once), each with its note id, step, type and text.
+`orch inbox` prints any that are still waiting.
+
+Bring each into the chat: quote it ("You asked on 3 Read the code: …")
+and answer there. Then update the graph: change steps if the answer
+changes the plan (add, drop, rescope, re-link, decide, as above), and
+record the result as one short fact on the step:
+
+```sh
+orch outcome 3 "Clarified: two readers = services call + products call" \
+  --for n1a2b3c --kind clarified     # decided|clarified|changed|declined
+orch handled n1a2b3c                 # purely conversational, no outcome
+```
+
+An outcome is a fact, not the answer: no chat text goes into the graph.
 
 ## Do not
 

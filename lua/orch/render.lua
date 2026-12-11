@@ -223,10 +223,10 @@ function M.render(task, opts)
         sp[#sp + 1] = { s = #text, e = #text + #it, g = ig }
         text = text .. it
       end
-      local asked, nread = model.marks(n)
+      local open, nu = model.marks(n)
       for _, m in ipairs({
-        { asked, '…?', 'asked' },
-        { nread > 0, '●', 'unread' },
+        { open, open, 'asked' },
+        { nu > 0, '●', 'unread' },
       }) do
         if m[1] then
           text = text .. '  '
@@ -282,29 +282,62 @@ function M.render(task, opts)
   }
 end
 
-local function who(note)
-  return note.by == 'agent' and 'agent' or 'you'
+local VERB = {
+  question = 'asked',
+  comment = 'commented',
+  concern = 'concern',
+  suggest = 'suggested',
+}
+
+local function when(at)
+  return os.date('%m-%d %H:%M', at)
 end
 
--- A node's notes as a thread, oldest first: each question with its
--- answers under it, the other notes in between.
-function M.thread(n)
+local function folded(note)
+  return string.format('    %s %s: %s', VERB[note.type] or note.type,
+    os.date('%H:%M', note.at), note.text)
+end
+
+-- A node's outcomes (newest first, each with the notes it answered folded
+-- to one line) and his notes still open. No answer bodies: the
+-- conversation is in the chat.
+function M.outcomes(n)
   local out = {}
-  local function line(note, ind)
-    out[#out + 1] = string.format('%s%s %-5s %-8s %s', ind,
-      os.date('%m-%d %H:%M', note.at), who(note), note.type, note.text)
-  end
+  local quiet = {}
   for _, note in ipairs(n.notes) do
-    if not note.reply_to or note.reply_to == '' then
-      line(note, '  ')
-      for _, a in ipairs(note.answers) do
-        line(a, '    ')
-      end
-    elseif not vim.tbl_contains(n.notes, function(q)
-      return q.id == note.reply_to
-    end, { predicate = true }) then
-      line(note, '  ')
+    if note.handled and not note.outcome and model.NOTE_TYPES[note.type] then
+      quiet[#quiet + 1] = note
     end
+  end
+  if #n.outcomes > 0 or #quiet > 0 then
+    out[#out + 1] = 'Outcomes'
+    for i = #n.outcomes, 1, -1 do
+      local o = n.outcomes[i]
+      out[#out + 1] = string.format('  %s %-9s %s', when(o.at), o.kind, o.text)
+      for _, note in ipairs(o.notes) do
+        out[#out + 1] = folded(note)
+      end
+    end
+    if #quiet > 0 then
+      out[#out + 1] = '  handled in chat'
+      for _, note in ipairs(quiet) do
+        out[#out + 1] = folded(note)
+      end
+    end
+  end
+  local open = {}
+  for _, note in ipairs(n.notes) do
+    if model.open(note) then
+      open[#open + 1] = string.format('  %s %-8s %s  [%s]', when(note.at),
+        note.type, note.text, note.id)
+    end
+  end
+  if #open > 0 then
+    if #out > 0 then
+      out[#out + 1] = ''
+    end
+    out[#out + 1] = 'Open'
+    vim.list_extend(out, open)
   end
   return out
 end

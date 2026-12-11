@@ -14,6 +14,7 @@ M.STATUSES = {
   option = 1,
 }
 M.NOTE_TYPES = { comment = 1, concern = 1, suggest = 1, question = 1 }
+M.OUTCOME_KINDS = { decided = 1, clarified = 1, changed = 1, declined = 1 }
 
 local FIELDS = {
   'title',
@@ -34,6 +35,7 @@ function M.new(project)
     sessions = {},
     notes = {},
     note_order = {},
+    outcomes = {},
     bad = 0,
     last_at = 0,
   }
@@ -63,6 +65,7 @@ local function task_get(st, id, at, ev)
       order = {},
       log = {},
       notes = {},
+      outcomes = {},
     }
     st.tasks[id] = t
     st.task_order[#st.task_order + 1] = id
@@ -97,6 +100,7 @@ local function node_get(t, id, at)
       children = {},
       files = {},
       notes = {},
+      outcomes = {},
       created = at,
       updated = at,
       seq = #t.order + 1,
@@ -301,7 +305,62 @@ handlers['decide'] = function(st, ev, at)
   )
 end
 
+local function handle(st, ids, at, o)
+  if type(ids) == 'string' then
+    ids = vim.split(ids, ',', { trimempty = true })
+  end
+  for _, id in ipairs(ids or {}) do
+    local n = st.notes[vim.trim(id)]
+    if n and not n.handled then
+      n.handled = at
+      n.outcome = o
+      if o then
+        o.notes[#o.notes + 1] = n
+      end
+    end
+  end
+end
+
+handlers['outcome'] = function(st, ev, at)
+  local t = task_get(st, ev.task, at)
+  local o = {
+    id = ev.outcome,
+    task = t.id,
+    step = ev.step,
+    kind = ev.kind or 'clarified',
+    text = ev.text or '',
+    by = ev.by or 'agent',
+    at = at,
+    notes = {},
+  }
+  st.outcomes[o.id] = o
+  t.outcomes[#t.outcomes + 1] = o
+  local n = ev.step and t.nodes[ev.step]
+  if n then
+    n.outcomes[#n.outcomes + 1] = o
+  end
+  handle(st, ev['for'], at, o)
+end
+
+handlers['note.handled'] = function(st, ev, at)
+  handle(st, ev.notes, at)
+end
+
 handlers['note'] = function(st, ev, at)
+  -- An answer note (the retired orch reply) folds into a clarified outcome
+  -- with the note's id, so its note.seen still applies.
+  if ev.type == 'answer' then
+    local q = ev.reply_to and st.notes[ev.reply_to]
+    return handlers.outcome(st, {
+      outcome = ev.note,
+      task = ev.task,
+      step = ev.step or (q and q.step),
+      kind = 'clarified',
+      text = ev.text,
+      by = ev.by,
+      ['for'] = ev.reply_to and { ev.reply_to },
+    }, at)
+  end
   local t = task_get(st, ev.task, at)
   local note = {
     id = ev.note,
@@ -314,13 +373,7 @@ handlers['note'] = function(st, ev, at)
     session = ev.session,
     project = st.project,
     about = ev.about,
-    reply_to = ev.reply_to,
-    answers = {},
   }
-  local q = ev.reply_to and st.notes[ev.reply_to]
-  if q then
-    q.answers[#q.answers + 1] = note
-  end
   if not note.session then
     local n = ev.step and t.nodes[ev.step]
     note.session = (n and n.session) or t.session
@@ -344,9 +397,11 @@ handlers['delivered'] = function(st, ev, at)
   end
 end
 
+-- Seen marks a note or an outcome: old logs hold seen answer notes, whose
+-- ids are now their outcomes' ids.
 handlers['note.seen'] = function(st, ev, at)
   for _, id in ipairs(ev.notes or {}) do
-    local n = st.notes[id]
+    local n = st.notes[id] or st.outcomes[id]
     if n then
       n.seen = at
     end
@@ -495,29 +550,44 @@ function M.counts(t)
   return { total = total, done = done, running = running, waiting = waiting }
 end
 
-local function unread(note)
-  return note.type == 'answer' and note.by == 'agent' and not note.seen
+local function unseen(o)
+  return o.by ~= 'human' and not o.seen
 end
 
--- A node's thread marks: asked (a question of his still unanswered) and
--- unread (answers he has not opened).
+-- A human note the agent has still to bring into the chat.
+function M.open(note)
+  return M.NOTE_TYPES[note.type] and note.by ~= 'agent' and not note.handled
+end
+
+-- A node's marks: '…?' an open question, '…' another open note, nil none;
+-- and how many of its outcomes he has not seen.
 function M.marks(n)
-  local asked, nread = false, 0
+  local mark, nu = nil, 0
   for _, note in ipairs(n.notes) do
-    if note.type == 'question' and note.by ~= 'agent'
-      and #note.answers == 0 then
-      asked = true
-    elseif unread(note) then
-      nread = nread + 1
+    if M.open(note) then
+      if note.type == 'question' then
+        mark = '…?'
+      else
+        mark = mark or '…'
+      end
     end
   end
-  return asked, nread
+  for _, o in ipairs(n.outcomes) do
+    if unseen(o) then
+      nu = nu + 1
+    end
+  end
+  return mark, nu
+end
+
+function M.unseen(o)
+  return unseen(o)
 end
 
 function M.unread(t)
   local c = 0
-  for _, note in ipairs(t.notes) do
-    if unread(note) then
+  for _, o in ipairs(t.outcomes) do
+    if unseen(o) then
       c = c + 1
     end
   end

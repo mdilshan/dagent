@@ -530,10 +530,10 @@ function M.detail(v)
   end
   add('started', ts(n.started))
   add('finished', ts(n.finished))
-  if #n.notes > 0 then
+  local oc = render.outcomes(n)
+  if #oc > 0 then
     L[#L + 1] = ''
-    L[#L + 1] = 'thread'
-    vim.list_extend(L, render.thread(n))
+    vim.list_extend(L, oc)
   end
   local log_lines = {}
   for _, e in ipairs(t.log) do
@@ -555,9 +555,9 @@ function M.detail(v)
   local buf, win = float(L, { title = ' ' .. n.id .. ' ', width = 50 })
   vim.bo[buf].modifiable = false
   local unseen = {}
-  for _, note in ipairs(n.notes) do
-    if note.type == 'answer' and note.by == 'agent' and not note.seen then
-      unseen[#unseen + 1] = note.id
+  for _, o in ipairs(n.outcomes) do
+    if model.unseen(o) then
+      unseen[#unseen + 1] = o.id
     end
   end
   if #unseen > 0 then
@@ -630,7 +630,7 @@ function M.note(v, typ, text)
       step = step,
       type = typ,
       text = s,
-      about = typ == 'question' and n.title or nil,
+      about = n.title,
       by = 'human',
       session = to,
     })
@@ -795,8 +795,10 @@ local LEGEND = {
   '  ✓  done            ◉  running now     ?  waiting on you',
   '  ○  planned         ✗  dropped / not chosen',
   '  !  found on the way           +  added mid-task',
-  '  …? you asked, no answer yet    ●  an answer you have not read',
-  '  ✉N  unread answers (header, tmux, lualine)',
+  '  …? your question, not handled yet   …  your note, not handled yet',
+  '  ●  an outcome you have not seen (↵ clears it)',
+  '  ✉N  unseen outcomes (header, tmux, lualine)',
+  '  The answer is in the chat; the graph keeps only the outcome.',
   '',
   ' Lines',
   '  │ ─      a path          ├─┬─╮   fork: steps run in parallel',
@@ -811,7 +813,8 @@ local LEGEND = {
   ' Keys',
   '  j/k  step     J/K  follow edge down / up     ↵  details',
   '  c  comment   x  concern   s  suggest   a  answer a decision',
-  '  i  ask about the step (the answer comes back on it; ↵ reads it)',
+  '  i  ask about the step (answered in the chat, outcome on the step)',
+  '  ↵  details: outcomes, then your open notes',
   '  o  open touched files   z  fold done   t  all tasks',
   '  ⌫/^o  back (all tasks when none)   ⇥/^i  forward',
   '  S  stack: every open task, or those marked with m in all tasks',

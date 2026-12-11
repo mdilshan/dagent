@@ -1,0 +1,18 @@
+{"v": 1, "at": 1796990460, "t": "task.new", "task": "q", "title": "Notes and outcomes", "session": "s1"}
+{"v": 1, "at": 1796990520, "t": "step.add", "task": "q", "id": "1", "title": "old answer unseen", "kind": "PLAN", "session": "s1"}
+{"v": 1, "at": 1796990580, "t": "step.add", "task": "q", "id": "2", "title": "old answer seen", "kind": "PLAN", "after": ["1"], "session": "s1"}
+{"v": 1, "at": 1796990640, "t": "step.add", "task": "q", "id": "3", "title": "open question", "kind": "CHANGE", "after": ["2"], "session": "s1"}
+{"v": 1, "at": 1796990700, "t": "step.add", "task": "q", "id": "4", "title": "open comment", "kind": "CHANGE", "after": ["3"], "session": "s1"}
+{"v": 1, "at": 1796990760, "t": "step.add", "task": "q", "id": "5", "title": "outcome unseen", "kind": "CHANGE", "after": ["4"], "session": "s1"}
+{"v": 1, "at": 1796990820, "t": "step.add", "task": "q", "id": "6", "title": "handled in chat", "kind": "TEST", "after": ["5"], "session": "s1"}
+{"v": 1, "at": 1796990880, "t": "note", "task": "q", "note": "nq1", "step": "1", "type": "question", "text": "what do you mean by two reader?", "about": "old answer unseen", "by": "human", "session": "s1"}
+{"v": 1, "at": 1796990940, "t": "note", "task": "q", "note": "na1", "step": "1", "type": "answer", "text": "the services call and the products call", "by": "agent", "reply_to": "nq1"}
+{"v": 1, "at": 1796991000, "t": "note", "task": "q", "note": "nq2", "step": "2", "type": "question", "text": "why first?", "about": "old answer seen", "by": "human", "session": "s1"}
+{"v": 1, "at": 1796991060, "t": "note", "task": "q", "note": "na2", "step": "2", "type": "answer", "text": "it maps the code", "by": "agent", "reply_to": "nq2"}
+{"v": 1, "at": 1796991120, "t": "note.seen", "notes": ["na2"]}
+{"v": 1, "at": 1796991180, "t": "note", "task": "q", "note": "nq3", "step": "3", "type": "question", "text": "is this needed?", "about": "open question", "by": "human", "session": "s1"}
+{"v": 1, "at": 1796991240, "t": "note", "task": "q", "note": "nc4", "step": "4", "type": "comment", "text": "keep it small", "about": "open comment", "by": "human", "session": "s1"}
+{"v": 1, "at": 1796991300, "t": "note", "task": "q", "note": "nq5", "step": "5", "type": "question", "text": "A or B?", "about": "outcome unseen", "by": "human", "session": "s1"}
+{"v": 1, "at": 1796991360, "t": "outcome", "task": "q", "outcome": "o5", "step": "5", "kind": "decided", "text": "Decided: A", "for": ["nq5"], "by": "agent"}
+{"v": 1, "at": 1796991420, "t": "note", "task": "q", "note": "nc6", "step": "6", "type": "suggest", "text": "run it twice", "about": "handled in chat", "by": "human", "session": "s1"}
+{"v": 1, "at": 1796991480, "t": "note.handled", "notes": ["nc6"]}

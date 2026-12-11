@@ -107,7 +107,7 @@ cancel`. Then:
   of the project under the cursor. Live: each project's log is watched,
   and the state dir too, so a new project shows up without a restart.
   `↵` opens that task's graph in the same split, `⌫` there comes back.
-  Notes and answers go to that task's own project log, so its sessions
+  Notes and decisions go to that task's own project log, so its sessions
   get them through their inbox hook. (`:Orch tasks` is the same.)
   `m` marks a task (`*`); `S` stacks the marked ones.
 - `:Orch stack` (`S` in all tasks or a graph): every open task of every
@@ -125,9 +125,9 @@ cancel`. Then:
 | --- | --- |
 | `j` / `k` | next / previous step; the row, its edges' cells and the steps they connect are highlighted |
 | `J` / `K` | follow an edge down to a child / up to a parent |
-| `↵` | detail float: kind, status, scope, touches, size, risk, files, from, joins into, the notes as a thread (question → answers, oldest first, you / agent and time), plan changes; marks the step's answers read |
+| `↵` | detail float: kind, status, scope, touches, size, risk, files, from, joins into, Outcomes (newest first: time, kind, line; the notes each one answered folded to one line under it), Open (your notes not yet handled), plan changes; clears the step's `●` |
 | `c` `x` `s` | comment / concern / suggest, typed in a float, written as a note |
-| `i` | ask about the step; the agent's answer comes back on that node |
+| `i` | ask about the step; the agent answers in the chat and records the outcome on the step |
 | `a` | answer the selected (or parent) decision by picking an option |
 | `o` | the step's files into the quickfix list, the first opened in the previous window |
 | `z` | fold / unfold runs of done steps |
@@ -140,9 +140,11 @@ cancel`. Then:
 | `?` | legend and keys |
 | `r` / `q` | redraw / close |
 
-Row marks after the status: `…?` you asked and no answer yet; `●` an
-answer you have not read (until `↵` on that step). The header, tmux and
-lualine counts add `✉N`, unread answers.
+The chat is the conversation; the graph holds the plan and its outcomes.
+Row marks after the status: `…?` a question of yours not handled yet;
+`…` a comment, concern or suggestion not handled yet; `●` an outcome you
+have not seen (until `↵` on that step). The header, tmux and lualine
+counts add `✉N`, unseen outcomes.
 
 Highlight groups (`OrchDone`, `OrchRunning`, `OrchWaiting`, `OrchEdge`,
 `OrchSelEdge`, …) link to diagnostic and standard groups by default.
@@ -153,8 +155,9 @@ Highlight groups (`OrchDone`, `OrchRunning`, `OrchWaiting`, `OrchEdge`,
 orch show            # the graph, coloured when stdout is a terminal
 orch tasks           # PROJECT  ID  TASK  STRIP, open tasks
 orch status          # ◉2 !1 5/8 ✉1  (--all: every project, as tmux shows)
-orch thread 3        # step 3's notes: questions, answers, comments
-orch reply <id> "…"  # (agents) answer a question; lands on its step
+orch thread 3        # step 3's outcomes and open notes
+orch outcome 3 "Decided: A" --for <id> --kind decided   # (agents)
+orch handled <id>    # (agents) a note answered in chat, no outcome
 orch json            # lines, node -> line, edge cells (for other clients)
 orch help
 ```
@@ -165,10 +168,11 @@ Notes (comment, concern, suggest, question) and decisions are events in
 the log, addressed to the session that owns the step (the one that added
 or started it) or else the task's session. A question with neither goes
 to the latest session still open in the project ("no session to deliver
-to" when there is none). The inbox shows each question's id and step;
-the agent answers with `orch reply <id> "…"`, a note of type `answer`
-(by agent, `reply_to` the question). Opening the step's detail appends
-`note.seen` for its answers.
+to" when there is none). The inbox lists each note's id, step, type and
+text and tells the agent to bring it into the chat, answer there, change
+the graph if the plan changes, and record the result with `orch outcome
+<step> "<one line>" --for <id>` (or `orch handled <id>`). Opening the
+step's detail appends `note.seen` for its outcomes.
 
 a. **Hook (built):** `hooks/orch-inbox.sh` runs on UserPromptSubmit and
    PostToolUse. It prints undelivered notes for that session as
@@ -196,7 +200,10 @@ One JSON object per line. Common fields: `v` (1), `t` (type), `at`
 | `step.status` | task, id, status, reason, agent, files[], session |
 | `edge.add` | task, from, to |
 | `decide` | task, id (decision), option, reason, note, to |
-| `note` | note (id), task, step, type, text, by, session |
+| `note` | note (id), task, step, type, text, about (step title), by, session; an old `type: answer` note folds as a clarified outcome |
+| `outcome` | outcome (id), task, step, kind (decided, clarified, changed, declined), text, for[] (notes it handles), by |
+| `note.handled` | notes[] |
+| `note.seen` | notes[] (outcome ids) |
 | `delivered` | notes[], session |
 | `plan` | task, kind (split, decided, …), text, step, reason |
 | `hook` | e: the Claude Code hook payload (slimmed when jq is present) |

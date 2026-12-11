@@ -52,7 +52,7 @@ fixture ▸ Knowledge: one sort pipeline                 5/10  ◉1  !1
  │ ✗ │   auto-sync every 15 min         EXT    dropped
  │   ✓   3b Never auto-sync             CHG    agent B
  ├───╯   join
- ✓       4 One sort pipeline            EXT    1m
+ ✓       4 One sort pipeline            EXT    1m  …
  ├─┬─╮   fork · in parallel
  ◉ │ │   5 One sources screen           CHG    running 16m · agent A
  │ ! │   Found: price list bug          CHG    parked · ends here
