@@ -46,6 +46,36 @@ if [ -z "$project" ]; then
   claim=$d
 fi
 
+# A session started in one repo may edit another (one Claude session
+# managing several clones). An event whose file path lies inside another
+# known project's root is filed under that project; the longest root wins.
+fp=""
+if command -v jq >/dev/null 2>&1; then
+  fp=$(jq -r '.tool_input.file_path // .tool_input.notebook_path //
+    .tool_input.path // empty' "$tmp" 2>/dev/null)
+else
+  fp=$(field file_path)
+fi
+if [ -n "$fp" ]; then
+  case $fp in /*) ;; *) fp="$(field cwd)/$fp" ;; esac
+  best=""
+  for r in "$home"/*/root; do
+    [ -f "$r" ] || continue
+    root=$(cat "$r")
+    case $fp in
+      "$root"/*)
+        if [ ${#root} -gt ${#best} ]; then
+          best=$root
+          routed=$(basename "$(dirname "$r")")
+        fi ;;
+    esac
+  done
+  if [ -n "$best" ] && [ "$routed" != "$project" ]; then
+    project=$routed
+    claim=""
+  fi
+fi
+
 if command -v jq >/dev/null 2>&1; then
   payload=$(jq -c '
     def cut: if type == "string" then .[0:300] else . end;
