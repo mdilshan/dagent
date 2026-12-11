@@ -9,7 +9,7 @@ local api = vim.api
 local M = {}
 
 M.config = {
-  -- nil: 45% of the screen, at least 80 columns.
+  -- nil: 50% of the screen, at least 80 columns.
   width = nil,
   poll_ms = 2000,
   tick_ms = 30000,
@@ -870,7 +870,7 @@ local function graph_window()
   vim.cmd('botright vsplit')
   local win = api.nvim_get_current_win()
   api.nvim_win_set_width(win, M.config.width
-    or math.max(80, math.floor(vim.o.columns * 0.45)))
+    or math.max(80, math.floor(vim.o.columns * 0.5)))
   return own(win)
 end
 
