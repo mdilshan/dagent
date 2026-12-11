@@ -156,6 +156,10 @@ function M.render(task, opts)
     if c.waiting > 0 then
       tail[#tail + 1] = { '!' .. c.waiting, 'waiting' }
     end
+    local nu = model.unread(task)
+    if nu > 0 then
+      tail[#tail + 1] = { '✉' .. nu, 'unread' }
+    end
     local total = 1 + gw + tw + 8 + 12
     local text = left
     local pad = math.max(2, total - width(left) - #right)
@@ -219,6 +223,17 @@ function M.render(task, opts)
         sp[#sp + 1] = { s = #text, e = #text + #it, g = ig }
         text = text .. it
       end
+      local asked, nread = model.marks(n)
+      for _, m in ipairs({
+        { asked, '…?', 'asked' },
+        { nread > 0, '●', 'unread' },
+      }) do
+        if m[1] then
+          text = text .. '  '
+          sp[#sp + 1] = { s = #text, e = #text + #m[2], g = m[3] }
+          text = text .. m[2]
+        end
+      end
     elseif row.kind == 'fork' then
       local lab = row.dashed and (row.count .. ' possible paths')
         or 'fork · in parallel'
@@ -265,6 +280,33 @@ function M.render(task, opts)
     edges = edges,
     first = first + 1,
   }
+end
+
+local function who(note)
+  return note.by == 'agent' and 'agent' or 'you'
+end
+
+-- A node's notes as a thread, oldest first: each question with its
+-- answers under it, the other notes in between.
+function M.thread(n)
+  local out = {}
+  local function line(note, ind)
+    out[#out + 1] = string.format('%s%s %-5s %-8s %s', ind,
+      os.date('%m-%d %H:%M', note.at), who(note), note.type, note.text)
+  end
+  for _, note in ipairs(n.notes) do
+    if not note.reply_to or note.reply_to == '' then
+      line(note, '  ')
+      for _, a in ipairs(note.answers) do
+        line(a, '    ')
+      end
+    elseif not vim.tbl_contains(n.notes, function(q)
+      return q.id == note.reply_to
+    end, { predicate = true }) then
+      line(note, '  ')
+    end
+  end
+  return out
 end
 
 -- Graph-only lines and the edge cell map, for golden files.
@@ -316,6 +358,8 @@ M.ANSI = {
   badge = '1;30;43',
   header = '1;97',
   rule = '90',
+  asked = '33',
+  unread = '1;95',
 }
 
 function M.ansi(r, color)

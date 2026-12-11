@@ -85,6 +85,11 @@ Comments, concerns, suggestions and decisions arrive in your context as
 once). Act on them, and if one changes the plan, record that change as
 above. `orch inbox` prints any that are still waiting.
 
+Questions arrive the same way, each with its note id and the step it is
+about. Answer each with `orch reply <id> "…"` (short, plain words); it
+shows on that step in the graph. In an interactive session, also answer
+briefly in chat.
+
 ## Do not
 
 - invent progress: mark `done` only what is done;

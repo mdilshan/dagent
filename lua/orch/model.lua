@@ -13,7 +13,7 @@ M.STATUSES = {
   added = 1,
   option = 1,
 }
-M.NOTE_TYPES = { comment = 1, concern = 1, suggest = 1 }
+M.NOTE_TYPES = { comment = 1, concern = 1, suggest = 1, question = 1 }
 
 local FIELDS = {
   'title',
@@ -313,7 +313,14 @@ handlers['note'] = function(st, ev, at)
     at = at,
     session = ev.session,
     project = st.project,
+    about = ev.about,
+    reply_to = ev.reply_to,
+    answers = {},
   }
+  local q = ev.reply_to and st.notes[ev.reply_to]
+  if q then
+    q.answers[#q.answers + 1] = note
+  end
   if not note.session then
     local n = ev.step and t.nodes[ev.step]
     note.session = (n and n.session) or t.session
@@ -333,6 +340,15 @@ handlers['delivered'] = function(st, ev, at)
     if n then
       n.delivered = at
       n.delivered_to = ev.session
+    end
+  end
+end
+
+handlers['note.seen'] = function(st, ev, at)
+  for _, id in ipairs(ev.notes or {}) do
+    local n = st.notes[id]
+    if n then
+      n.seen = at
     end
   end
 end
@@ -477,6 +493,51 @@ function M.counts(t)
     end
   end
   return { total = total, done = done, running = running, waiting = waiting }
+end
+
+local function unread(note)
+  return note.type == 'answer' and note.by == 'agent' and not note.seen
+end
+
+-- A node's thread marks: asked (a question of his still unanswered) and
+-- unread (answers he has not opened).
+function M.marks(n)
+  local asked, nread = false, 0
+  for _, note in ipairs(n.notes) do
+    if note.type == 'question' and note.by ~= 'agent'
+      and #note.answers == 0 then
+      asked = true
+    elseif unread(note) then
+      nread = nread + 1
+    end
+  end
+  return asked, nread
+end
+
+function M.unread(t)
+  local c = 0
+  for _, note in ipairs(t.notes) do
+    if unread(note) then
+      c = c + 1
+    end
+  end
+  return c
+end
+
+-- Where a question goes: the step's session, the task's, else the latest
+-- session still open in the project.
+function M.deliver_to(st, t, n)
+  local sid = (n and n.session) or t.session
+  if sid then
+    return sid
+  end
+  local best
+  for _, s in pairs(st.sessions) do
+    if s.state ~= 'ended' and (not best or s.last_at > best.last_at) then
+      best = s
+    end
+  end
+  return best and best.id
 end
 
 -- The latest open task by activity, or the latest task of any status.

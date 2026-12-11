@@ -41,6 +41,8 @@ local HL = {
   OrchSel = 'CursorLine',
   OrchSelEdge = 'Special',
   OrchSelNeighbor = 'Visual',
+  OrchAsked = 'DiagnosticWarn',
+  OrchUnread = 'DiagnosticHint',
 }
 
 local function hl_name(g)
@@ -220,7 +222,8 @@ local function detail_lines(t, n)
   return out
 end
 
-local HELP = ' j/k step  J/K child/parent  ↵ detail  c/x/s note  a answer'
+local HELP = ' j/k step  J/K child/parent  ↵ detail  c/x/s note  i ask'
+  .. '  a answer'
   .. '  o files  z fold  S stack  ⌫ back  ⇥ fwd  ? keys'
 
 local function apply_spans(buf, spans, base)
@@ -529,16 +532,8 @@ function M.detail(v)
   add('finished', ts(n.finished))
   if #n.notes > 0 then
     L[#L + 1] = ''
-    L[#L + 1] = 'notes'
-    for _, note in ipairs(n.notes) do
-      L[#L + 1] = string.format(
-        '  %s %s %s%s',
-        os.date('%H:%M', note.at),
-        note.type,
-        note.text,
-        note.delivered and ' (delivered)' or ''
-      )
-    end
+    L[#L + 1] = 'thread'
+    vim.list_extend(L, render.thread(n))
   end
   local log_lines = {}
   for _, e in ipairs(t.log) do
@@ -559,6 +554,16 @@ function M.detail(v)
   end
   local buf, win = float(L, { title = ' ' .. n.id .. ' ', width = 50 })
   vim.bo[buf].modifiable = false
+  local unseen = {}
+  for _, note in ipairs(n.notes) do
+    if note.type == 'answer' and note.by == 'agent' and not note.seen then
+      unseen[#unseen + 1] = note.id
+    end
+  end
+  if #unseen > 0 then
+    log.append(v.project, { t = 'note.seen', notes = unseen })
+    feeds[v.project].changed()
+  end
   for _, k in ipairs({ 'q', '<Esc>', '<CR>' }) do
     vim.keymap.set('n', k, function()
       api.nvim_win_close(win, true)
@@ -599,6 +604,7 @@ local TYPE_TITLE = {
   comment = ' comment on ',
   concern = ' concern on ',
   suggest = ' suggest on ',
+  question = ' Ask about ',
 }
 
 function M.note(v, typ, text)
@@ -608,7 +614,15 @@ function M.note(v, typ, text)
     return
   end
   local step = v.sel
+  local n = t.nodes[step]
   local function save(s)
+    local to = n.session or t.session
+    if typ == 'question' then
+      to = model.deliver_to(feeds[v.project].st, t, n)
+      if not to then
+        vim.notify('orch: no session to deliver to', vim.log.levels.WARN)
+      end
+    end
     log.append(v.project, {
       t = 'note',
       note = log.new_id('n'),
@@ -616,15 +630,17 @@ function M.note(v, typ, text)
       step = step,
       type = typ,
       text = s,
+      about = typ == 'question' and n.title or nil,
       by = 'human',
-      session = t.nodes[step].session or t.session,
+      session = to,
     })
     feeds[v.project].changed()
   end
   if text then
     return save(text)
   end
-  return input(TYPE_TITLE[typ] .. step .. ' ', save)
+  local what = typ == 'question' and (step .. ' ' .. n.title) or step
+  return input(TYPE_TITLE[typ] .. what .. ' ', save)
 end
 
 function M.answer(v, choice)
@@ -745,6 +761,9 @@ local function map_graph(v)
   k('n', 's', function()
     M.note(v, 'suggest')
   end, o)
+  k('n', 'i', function()
+    M.note(v, 'question')
+  end, o)
   k('n', 'a', function()
     M.answer(v)
   end, o)
@@ -776,6 +795,8 @@ local LEGEND = {
   '  ✓  done            ◉  running now     ?  waiting on you',
   '  ○  planned         ✗  dropped / not chosen',
   '  !  found on the way           +  added mid-task',
+  '  …? you asked, no answer yet    ●  an answer you have not read',
+  '  ✉N  unread answers (header, tmux, lualine)',
   '',
   ' Lines',
   '  │ ─      a path          ├─┬─╮   fork: steps run in parallel',
@@ -790,6 +811,7 @@ local LEGEND = {
   ' Keys',
   '  j/k  step     J/K  follow edge down / up     ↵  details',
   '  c  comment   x  concern   s  suggest   a  answer a decision',
+  '  i  ask about the step (the answer comes back on it; ↵ reads it)',
   '  o  open touched files   z  fold done   t  all tasks',
   '  ⌫/^o  back (all tasks when none)   ⇥/^i  forward',
   '  S  stack: every open task, or those marked with m in all tasks',
@@ -1218,7 +1240,7 @@ end
 
 local function portfolio_rows()
   local waiting, tasks = {}, {}
-  local running, nwait = 0, 0
+  local running, nwait, unread = 0, 0, 0
   for _, p in ipairs(log.projects()) do
     local st = feed(p).st
     for sid, ss in pairs(st.sessions) do
@@ -1240,6 +1262,8 @@ local function portfolio_rows()
       if t.status == 'open' then
         running = running + c.running
         nwait = nwait + c.waiting
+        c.unread = model.unread(t)
+        unread = unread + c.unread
         for _, nid in ipairs(t.order) do
           local n = t.nodes[nid]
           if n.status == 'waiting' then
@@ -1266,7 +1290,7 @@ local function portfolio_rows()
     end
     return (a.t.updated or 0) > (b.t.updated or 0)
   end)
-  return waiting, tasks, running, nwait
+  return waiting, tasks, running, nwait, unread
 end
 
 local ALL_HELP = ' ↵ open  m mark  S stack marked (or all open)'
@@ -1276,7 +1300,7 @@ local function draw_portfolio(pv)
   if not api.nvim_buf_is_valid(pv.buf) then
     return
   end
-  local waiting, tasks, running, nwait = portfolio_rows()
+  local waiting, tasks, running, nwait, unread = portfolio_rows()
   local L, spans, go = {}, {}, {}
   local function add(text, g, target)
     L[#L + 1] = text
@@ -1285,8 +1309,8 @@ local function draw_portfolio(pv)
     end
     go[#L] = target
   end
-  add(string.format(' orch · all projects   ◉%d !%d', running, nwait),
-    'OrchHeader')
+  add(string.format(' orch · all projects   ◉%d !%d', running, nwait)
+    .. (unread > 0 and ('  ✉' .. unread) or ''), 'OrchHeader')
   if #waiting > 0 then
     add('')
     add(' waiting on you', 'OrchWaiting')
@@ -1321,6 +1345,7 @@ local function draw_portfolio(pv)
       .. c.done .. '/' .. c.total
       .. (c.running > 0 and ('  ◉' .. c.running) or '')
       .. (c.waiting > 0 and ('  !' .. c.waiting) or '')
+      .. ((c.unread or 0) > 0 and ('  ✉' .. c.unread) or '')
       .. (t.status == 'done' and '  done' or '')
     if t.status == 'done' then
       sp = { { s = 0, e = #line, g = 'OrchDim' } }
@@ -1465,7 +1490,7 @@ M.tasks = M.all
 -- Stack: several graphs in one window ----------------------------------
 
 local STACK_HELP = ' j/k step  za/↵ fold  zM/zR all  J/K edge  ↵ detail'
-  .. '  c/x/s note  a answer  o files  ⌫ back  ? keys'
+  .. '  c/x/s note  i ask  a answer  o files  ⌫ back  ? keys'
 
 -- The marked tasks, else every open one: waiting first, then running,
 -- then by last activity.
@@ -1693,7 +1718,12 @@ local function map_stack(sv)
   k('zR', function()
     stack_fold(sv, true, false)
   end)
-  for lhs, typ in pairs({ c = 'comment', x = 'concern', s = 'suggest' }) do
+  for lhs, typ in pairs({
+    c = 'comment',
+    x = 'concern',
+    s = 'suggest',
+    i = 'question',
+  }) do
     k(lhs, on_node(function(v)
       M.note(v, typ)
     end))
@@ -1785,13 +1815,14 @@ function M.status(project)
   end
   local f = feed(project)
   local function compute()
-    local running, waiting = 0, 0
+    local running, waiting, unread = 0, 0, 0
     for _, id in ipairs(f.st.task_order) do
       local t = f.st.tasks[id]
       if t.status == 'open' then
         local k = model.counts(t)
         running = running + k.running
         waiting = waiting + k.waiting
+        unread = unread + model.unread(t)
       end
     end
     for _, s in pairs(f.st.sessions) do
@@ -1805,6 +1836,7 @@ function M.status(project)
     end
     local k = model.counts(t)
     return string.format('◉%d !%d %d/%d', running, waiting, k.done, k.total)
+      .. (unread > 0 and (' ✉' .. unread) or '')
   end
   status_cache[project] = compute()
   f.subs['status'] = function()

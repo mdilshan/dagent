@@ -125,8 +125,9 @@ cancel`. Then:
 | --- | --- |
 | `j` / `k` | next / previous step; the row, its edges' cells and the steps they connect are highlighted |
 | `J` / `K` | follow an edge down to a child / up to a parent |
-| `↵` | detail float: kind, status, scope, touches, size, risk, files, from, joins into, notes, plan changes |
+| `↵` | detail float: kind, status, scope, touches, size, risk, files, from, joins into, the notes as a thread (question → answers, oldest first, you / agent and time), plan changes; marks the step's answers read |
 | `c` `x` `s` | comment / concern / suggest, typed in a float, written as a note |
+| `i` | ask about the step; the agent's answer comes back on that node |
 | `a` | answer the selected (or parent) decision by picking an option |
 | `o` | the step's files into the quickfix list, the first opened in the previous window |
 | `z` | fold / unfold runs of done steps |
@@ -139,6 +140,10 @@ cancel`. Then:
 | `?` | legend and keys |
 | `r` / `q` | redraw / close |
 
+Row marks after the status: `…?` you asked and no answer yet; `●` an
+answer you have not read (until `↵` on that step). The header, tmux and
+lualine counts add `✉N`, unread answers.
+
 Highlight groups (`OrchDone`, `OrchRunning`, `OrchWaiting`, `OrchEdge`,
 `OrchSelEdge`, …) link to diagnostic and standard groups by default.
 
@@ -147,16 +152,23 @@ Highlight groups (`OrchDone`, `OrchRunning`, `OrchWaiting`, `OrchEdge`,
 ```sh
 orch show            # the graph, coloured when stdout is a terminal
 orch tasks           # PROJECT  ID  TASK  STRIP, open tasks
-orch status          # ◉2 !1 5/8  (--all: every project, as tmux shows)
+orch status          # ◉2 !1 5/8 ✉1  (--all: every project, as tmux shows)
+orch thread 3        # step 3's notes: questions, answers, comments
+orch reply <id> "…"  # (agents) answer a question; lands on its step
 orch json            # lines, node -> line, edge cells (for other clients)
 orch help
 ```
 
 ### Steering a running session
 
-Notes (comment, concern, suggest) and decisions are events in the log,
-addressed to the session that owns the step (the one that added or
-started it) or else the task's session.
+Notes (comment, concern, suggest, question) and decisions are events in
+the log, addressed to the session that owns the step (the one that added
+or started it) or else the task's session. A question with neither goes
+to the latest session still open in the project ("no session to deliver
+to" when there is none). The inbox shows each question's id and step;
+the agent answers with `orch reply <id> "…"`, a note of type `answer`
+(by agent, `reply_to` the question). Opening the step's detail appends
+`note.seen` for its answers.
 
 a. **Hook (built):** `hooks/orch-inbox.sh` runs on UserPromptSubmit and
    PostToolUse. It prints undelivered notes for that session as

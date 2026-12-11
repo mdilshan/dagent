@@ -354,12 +354,20 @@ function cmd.note(pos, opt)
   local t = task_of(st, opt)
   local step, text = pos[2], pos[3]
   if not step or not text then
-    fail('usage: orch note <step> "<text>" [--type comment|concern|suggest]')
+    fail('usage: orch note <step> "<text>"'
+      .. ' [--type comment|concern|suggest|question]')
   end
   local n = step_of(t, step)
   local typ = opt.type or 'comment'
   if not model.NOTE_TYPES[typ] then
-    fail('type must be comment, concern or suggest')
+    fail('type must be comment, concern, suggest or question')
+  end
+  local to = opt.to or n.session or t.session
+  if typ == 'question' then
+    to = opt.to or model.deliver_to(st, t, n)
+    if not to then
+      io.stderr:write('orch: no session to deliver to\n')
+    end
   end
   local id = log.new_id('n')
   append(project, {
@@ -369,10 +377,65 @@ function cmd.note(pos, opt)
     step = step,
     type = typ,
     text = text,
+    about = typ == 'question' and n.title or nil,
     by = opt.by or 'human',
-    session = opt.to or n.session or t.session or vim.NIL,
+    session = to or vim.NIL,
   }, {})
   out(id)
+end
+
+-- The project holding a note: the current one first, then every other.
+local function find_note(id, opt)
+  local first = project_of(opt)
+  local projects = { first }
+  for _, p in ipairs(log.projects()) do
+    if p ~= first then
+      projects[#projects + 1] = p
+    end
+  end
+  for _, p in ipairs(projects) do
+    local st = load(p)
+    if st.notes[id] then
+      return p, st, st.notes[id]
+    end
+  end
+  fail('no note ' .. id)
+end
+
+function cmd.reply(pos, opt)
+  local id, text = pos[2], pos[3]
+  if not id or not text then
+    fail('usage: orch reply <note-id> "<text>"')
+  end
+  local project, _, q = find_note(id, opt)
+  local aid = log.new_id('n')
+  append(project, {
+    t = 'note',
+    note = aid,
+    task = q.task,
+    step = q.step,
+    type = 'answer',
+    text = text,
+    by = 'agent',
+    reply_to = id,
+  }, opt)
+  out(aid)
+end
+
+function cmd.thread(pos, opt)
+  local project = project_of(opt)
+  local st = load(project)
+  local t = task_of(st, opt)
+  local step = pos[2] or fail('usage: orch thread <step>')
+  local n = step_of(t, step)
+  out(n.id .. ' · ' .. n.title)
+  local lines = render.thread(n)
+  if #lines == 0 then
+    out('  no notes')
+  end
+  for _, l in ipairs(lines) do
+    out(l)
+  end
 end
 
 function cmd.log(pos, opt)
@@ -400,7 +463,14 @@ local function inbox_text(notes)
   }
   for _, n in ipairs(notes) do
     local where = n.step and (' on step ' .. n.step) or ''
-    lines[#lines + 1] = string.format('- %s%s: %s', n.type, where, n.text)
+    if n.type == 'question' then
+      lines[#lines + 1] = string.format(
+        '- question %s%s%s: %s (answer: orch reply %s "...")',
+        n.id, where, n.about and (' "' .. n.about .. '"') or '',
+        n.text, n.id)
+    else
+      lines[#lines + 1] = string.format('- %s%s: %s', n.type, where, n.text)
+    end
   end
   return table.concat(lines, '\n')
 end
@@ -483,7 +553,7 @@ function cmd.status(_, opt)
   else
     projects = { project_of(opt) }
   end
-  local running, waiting = 0, 0
+  local running, waiting, unread = 0, 0, 0
   local cur
   for _, p in ipairs(projects) do
     local st = load(p)
@@ -493,6 +563,7 @@ function cmd.status(_, opt)
         local c = model.counts(t)
         running = running + c.running
         waiting = waiting + c.waiting
+        unread = unread + model.unread(t)
       end
     end
     for _, s in pairs(st.sessions) do
@@ -517,10 +588,16 @@ function cmd.status(_, opt)
     if frac ~= '' then
       parts[#parts + 1] = wrap_tmux(frac, 'colour250')
     end
+    if unread > 0 then
+      parts[#parts + 1] = wrap_tmux('✉' .. unread, 'magenta')
+    end
   else
     parts = { '◉' .. running, '!' .. waiting }
     if frac ~= '' then
       parts[#parts + 1] = frac
+    end
+    if unread > 0 then
+      parts[#parts + 1] = '✉' .. unread
     end
   end
   out(table.concat(parts, ' '))
@@ -603,7 +680,10 @@ orch: a live task graph for agent work (log: $ORCH_HOME or ~/.local/state/orch)
   orch step link <from> <to>
   orch option <decision-id> "<title>" [--id ID] [--recommended] [--scope ..]
   orch decide <decision-id> <option-id> [--reason ..]
-  orch note <step> "<text>" [--type comment|concern|suggest] [--to SESSION]
+  orch note <step> "<text>" [--type comment|concern|suggest|question]
+        [--to SESSION]
+  orch reply <note-id> "<text>"                     answer a question
+  orch thread <step>                                a step's notes
   orch log split|decided|added|dropped|found "<text>" [--step ID] [--reason]
   orch inbox [<session>] [--hook] [--peek]
   orch status [--all] [--cwd DIR] [--tmux]
