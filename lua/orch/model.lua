@@ -288,6 +288,7 @@ handlers['decide'] = function(st, ev, at)
         .. ' (option ' .. tostring(ev.option) .. ')'
         .. (ev.reason and ('; ' .. ev.reason) or ''),
       by = ev.by,
+      session = ev.to,
     }, at)
   end
   log_entry(

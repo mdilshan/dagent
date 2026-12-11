@@ -600,6 +600,7 @@ function M.note(v, typ, text)
       type = typ,
       text = s,
       by = 'human',
+      session = t.nodes[step].session or t.session,
     })
     feeds[v.project].changed()
   end
@@ -640,6 +641,7 @@ function M.answer(v, choice)
       id = d.id,
       option = o.id,
       note = log.new_id('d'),
+      to = d.session or t.session,
       by = 'human',
     })
     feeds[v.project].changed()

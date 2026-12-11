@@ -190,7 +190,7 @@ end
 function cmd.tasks(_, opt)
   local projects = opt.project and { opt.project } or log.projects()
   local color = color_on(opt)
-  out(string.format('%-16s %-8s %-30s %s', 'PROJECT', 'ID', 'TASK', 'STRIP'))
+  out(string.format('%-16s %-10s %-30s %s', 'PROJECT', 'ID', 'TASK', 'STRIP'))
   for _, p in ipairs(projects) do
     local st = load(p)
     for _, id in ipairs(st.task_order) do
@@ -213,7 +213,7 @@ function cmd.tasks(_, opt)
         end
         title = title .. string.rep(' ', 30 - vim.api.nvim_strwidth(title))
         out(string.format(
-          '%-16s %-8s %s %s%s',
+          '%-16s %-10s %s %s%s',
           p,
           t.id,
           title,
@@ -341,6 +341,7 @@ function cmd.decide(pos, opt)
     option = oid,
     reason = opt.reason,
     note = log.new_id('d'),
+    to = step_of(t, did).session or t.session,
   }, opt)
 end
 
@@ -352,7 +353,7 @@ function cmd.note(pos, opt)
   if not step or not text then
     fail('usage: orch note <step> "<text>" [--type comment|concern|suggest]')
   end
-  step_of(t, step)
+  local n = step_of(t, step)
   local typ = opt.type or 'comment'
   if not model.NOTE_TYPES[typ] then
     fail('type must be comment, concern or suggest')
@@ -366,7 +367,7 @@ function cmd.note(pos, opt)
     type = typ,
     text = text,
     by = opt.by or 'human',
-    session = opt.to or vim.NIL,
+    session = opt.to or n.session or t.session or vim.NIL,
   }, {})
   out(id)
 end
@@ -423,7 +424,15 @@ function cmd.inbox(pos, opt)
     fail('usage: orch inbox <session>')
   end
   local project = project_of(opt)
-  local st = load(project)
+  -- Runs on every prompt and tool call: decode only the lines that can
+  -- carry or deliver a note. Notes hold their target session from the
+  -- moment they are written, so the rest of the log is not needed.
+  local evs = log.read(log.path(project), 0, function(line)
+    return line:find('"t":"note"', 1, true)
+      or line:find('"t":"decide"', 1, true)
+      or line:find('"t":"delivered"', 1, true)
+  end)
+  local st = model.fold(project, evs)
   local notes = {}
   for _, id in ipairs(st.note_order) do
     local n = st.notes[id]

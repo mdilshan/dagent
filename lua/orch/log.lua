@@ -108,7 +108,8 @@ end
 
 -- Reads complete lines from offset; returns events, the offset after the
 -- last complete line, and the count of lines that failed to decode.
-function M.read(path, offset)
+-- keep(line), when given, skips lines before decoding them.
+function M.read(path, offset, keep)
   offset = offset or 0
   local fd = uv.fs_open(path, 'r', 420)
   if not fd then
@@ -135,7 +136,7 @@ function M.read(path, offset)
     local line = data:sub(pos, nl - 1)
     consumed = nl
     pos = nl + 1
-    if line:find('%S') then
+    if line:find('%S') and (not keep or keep(line)) then
       local ok, ev = pcall(vim.json.decode, line, {
         luanil = { object = true, array = true },
       })
