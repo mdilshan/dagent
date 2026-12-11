@@ -145,7 +145,8 @@ end
 
 -- Graph buffers ----------------------------------------------------------
 
-local views = {}
+local views, portfolios, stacks = {}, {}, {}
+local draw_stack
 
 local function view_of(buf)
   return views[buf or api.nvim_get_current_buf()]
@@ -220,7 +221,7 @@ local function detail_lines(t, n)
 end
 
 local HELP = ' j/k step  J/K child/parent  ↵ detail  c/x/s note  a answer'
-  .. '  o files  z fold  ⌫ all projects  q close'
+  .. '  o files  z fold  S stack  ⌫ back  ⇥ fwd  ? keys'
 
 local function apply_spans(buf, spans, base)
   for i, sp in pairs(spans) do
@@ -234,15 +235,10 @@ local function apply_spans(buf, spans, base)
   end
 end
 
-local function highlight_selection(v)
-  local buf = v.buf
-  api.nvim_buf_clear_namespace(buf, ns_sel, 0, -1)
-  local t = cur_task(v)
-  if not t or not v.sel or not t.nodes[v.sel] then
-    return
-  end
-  local n = t.nodes[v.sel]
-  local line = v.r.node_line[v.sel]
+-- r holds node_line and edges in buffer lines: a single graph's render,
+-- or one task's share of the stack.
+local function mark_selection(buf, sel, r)
+  local line = r.node_line[sel]
   if line then
     api.nvim_buf_set_extmark(buf, ns_sel, line - 1, 0, {
       line_hl_group = 'OrchSel',
@@ -250,7 +246,7 @@ local function highlight_selection(v)
     })
   end
   local function mark_node(id)
-    local l = v.r.node_line[id]
+    local l = r.node_line[id]
     if l then
       local text = api.nvim_buf_get_lines(buf, l - 1, l, false)[1] or ''
       api.nvim_buf_set_extmark(buf, ns_sel, l - 1, 0, {
@@ -261,8 +257,8 @@ local function highlight_selection(v)
     end
   end
   local seen = {}
-  for _, e in ipairs(v.r.edges) do
-    if e.from == v.sel or e.to == v.sel then
+  for _, e in ipairs(r.edges) do
+    if e.from == sel or e.to == sel then
       for _, c in ipairs(e.cells) do
         local key = c.line .. ':' .. c.s
         if seen[key] then
@@ -276,19 +272,22 @@ local function highlight_selection(v)
         })
         ::continue::
       end
-      mark_node(e.from == v.sel and e.to or e.from)
+      mark_node(e.from == sel and e.to or e.from)
     end
   end
-  -- Footer: the selected step's summary.
+end
+
+-- Footer below the graph: the selection's summary, then the keys.
+local function write_footer(buf, start, body, help)
   local foot = { string.rep('─', 60) }
-  vim.list_extend(foot, detail_lines(t, n))
+  vim.list_extend(foot, body)
   foot[#foot + 1] = string.rep('─', 60)
-  foot[#foot + 1] = HELP
+  foot[#foot + 1] = help
   vim.bo[buf].modifiable = true
-  api.nvim_buf_set_lines(buf, v.graph_end, -1, false, foot)
+  api.nvim_buf_set_lines(buf, start, -1, false, foot)
   vim.bo[buf].modifiable = false
   for i = 0, #foot - 1 do
-    local l = v.graph_end + i
+    local l = start + i
     local txt = foot[i + 1]
     local g = (i == 0 or i == #foot - 2) and 'OrchRule'
       or (i == 1 and 'OrchHeader' or 'OrchDim')
@@ -301,6 +300,16 @@ local function highlight_selection(v)
       priority = 100,
     })
   end
+end
+
+local function highlight_selection(v)
+  api.nvim_buf_clear_namespace(v.buf, ns_sel, 0, -1)
+  local t = cur_task(v)
+  if not t or not v.sel or not t.nodes[v.sel] then
+    return
+  end
+  mark_selection(v.buf, v.sel, v.r)
+  write_footer(v.buf, v.graph_end, detail_lines(t, t.nodes[v.sel]), HELP)
 end
 
 local function fold_ranges(v)
@@ -432,29 +441,33 @@ end
 
 -- J follows an edge down to a child, K up to a parent; with several,
 -- the nearest one on screen.
-local function follow(v, down)
-  local t = cur_task(v)
-  if not t or not v.sel then
-    return
-  end
-  local n = t.nodes[v.sel]
+local function follow_pick(t, sel, node_line, down)
+  local n = t.nodes[sel]
   local list = {}
   for _, id in ipairs(down and n.children or n.parents) do
-    if v.r.node_line[id] then
+    if node_line[id] then
       list[#list + 1] = id
     end
   end
-  if #list == 0 then
-    return
-  end
   table.sort(list, function(a, b)
-    local la, lb = v.r.node_line[a], v.r.node_line[b]
+    local la, lb = node_line[a], node_line[b]
     if down then
       return la < lb
     end
     return la > lb
   end)
-  select(v, list[1])
+  return list[1]
+end
+
+local function follow(v, down)
+  local t = cur_task(v)
+  if not t or not v.sel then
+    return
+  end
+  local id = follow_pick(t, v.sel, v.r.node_line, down)
+  if id then
+    select(v, id)
+  end
 end
 
 local function float(lines, opts)
@@ -744,9 +757,10 @@ local function map_graph(v)
   k('n', 't', function()
     M.all()
   end, o)
-  k('n', '<BS>', function()
-    M.all()
+  k('n', 'S', function()
+    M.stack()
   end, o)
+  M.map_history(v.buf)
   k('n', 'r', function()
     feeds[v.project].changed()
     draw(v)
@@ -776,7 +790,10 @@ local LEGEND = {
   ' Keys',
   '  j/k  step     J/K  follow edge down / up     ↵  details',
   '  c  comment   x  concern   s  suggest   a  answer a decision',
-  '  o  open touched files   z  fold done   t/⌫  all tasks',
+  '  o  open touched files   z  fold done   t  all tasks',
+  '  ⌫/^o  back (all tasks when none)   ⇥/^i  forward',
+  '  S  stack: every open task, or those marked with m in all tasks',
+  '  stack: za/↵ on a header fold it   zM/zR fold / unfold all',
   '  r  reload    ?  this help    q  close',
 }
 
@@ -796,6 +813,11 @@ local function redraw_visible()
       pcall(draw, v)
     end
   end
+  for _, sv in pairs(stacks) do
+    if vim.fn.bufwinid(sv.buf) ~= -1 then
+      pcall(draw_stack, sv)
+    end
+  end
 end
 
 api.nvim_create_autocmd({ 'WinResized', 'VimResized' }, {
@@ -805,10 +827,18 @@ api.nvim_create_autocmd({ 'WinResized', 'VimResized' }, {
   end,
 })
 
-local portfolios = {}
+local function is_orch(buf)
+  return views[buf] or portfolios[buf] or stacks[buf]
+end
 
+-- The orch window to draw in: the current one if it shows orch, else
+-- the first that does, else a new right split.
 local function graph_window()
-  for _, set in ipairs({ views, portfolios }) do
+  local cur = api.nvim_get_current_win()
+  if is_orch(api.nvim_win_get_buf(cur)) then
+    return cur
+  end
+  for _, set in ipairs({ views, portfolios, stacks }) do
     for buf in pairs(set) do
       local win = vim.fn.bufwinid(buf)
       if win ~= -1 then
@@ -848,6 +878,162 @@ local function setup_win(win)
   wo.list = false
 end
 
+-- History: per window, like a browser tab ------------------------------
+
+local hist = {}
+local navigating = false
+
+local function entry_of(buf)
+  local v = views[buf]
+  if v then
+    return { kind = 'graph', project = v.project, task = v.task, sel = v.sel }
+  elseif stacks[buf] then
+    return { kind = 'stack' }
+  elseif portfolios[buf] then
+    return { kind = 'all' }
+  end
+end
+
+local function same(a, b)
+  return a and b and a.kind == b.kind and a.project == b.project
+    and a.task == b.task
+end
+
+local function trunc(s, w)
+  if api.nvim_strwidth(s) > w then
+    return vim.fn.strcharpart(s, 0, w - 1) .. '…'
+  end
+  return s
+end
+
+local function crumb(e)
+  if e.kind ~= 'graph' then
+    return e.kind
+  end
+  local f = feeds[e.project]
+  local t = f and e.task and f.st.tasks[e.task]
+  return e.project .. ' ▸ ' .. trunc(t and t.title or 'current', 24)
+end
+
+local function set_winbar(win)
+  local h = hist[win]
+  if not h or not api.nvim_win_is_valid(win) then
+    return
+  end
+  local from = math.max(1, h.pos - 3)
+  local parts = from > 1 and { '%#OrchDim#…' } or {}
+  for i = from, h.pos do
+    local s = crumb(h.list[i]):gsub('%%', '%%%%')
+    parts[#parts + 1] = (i == h.pos and '%#OrchHeader#' or '%#OrchDim#') .. s
+  end
+  local fwd = #h.list - h.pos
+  vim.wo[win].winbar = ' ' .. table.concat(parts, '%#OrchDim# ▸ ')
+    .. (fwd > 0 and ('%#OrchDim#   ⇥' .. fwd) or '')
+end
+
+-- Keeps what the view being left had (selection, folds) in its entry.
+local function remember(win)
+  local h = hist[win]
+  local e = h and h.list[h.pos]
+  local buf = api.nvim_win_get_buf(win)
+  if not same(e, entry_of(buf)) then
+    return
+  end
+  if views[buf] then
+    e.sel = views[buf].sel
+  elseif stacks[buf] then
+    e.sel, e.collapsed = stacks[buf].sel, stacks[buf].collapsed
+  end
+end
+
+local function record(win, buf)
+  local e = entry_of(buf)
+  local h = hist[win] or { list = {}, pos = 0 }
+  hist[win] = h
+  if not navigating then
+    if same(h.list[h.pos], e) then
+      h.list[h.pos] = e
+    else
+      for i = #h.list, h.pos + 1, -1 do
+        h.list[i] = nil
+      end
+      h.list[#h.list + 1] = e
+      h.pos = #h.list
+    end
+  end
+  set_winbar(win)
+end
+
+local function navigate(fn)
+  navigating = true
+  local ok, err = pcall(fn)
+  navigating = false
+  if not ok then
+    error(err)
+  end
+end
+
+local function go(d)
+  local win = api.nvim_get_current_win()
+  local h = hist[win]
+  local e = h and h.list[h.pos + d]
+  if not e then
+    return false
+  end
+  remember(win)
+  h.pos = h.pos + d
+  navigate(function()
+    if e.kind == 'all' then
+      M.all()
+    elseif e.kind == 'stack' then
+      M.stack(e)
+    else
+      M.open(e.task, e.project, e.sel)
+    end
+  end)
+  return true
+end
+
+-- Back; with nothing behind, all tasks, put before the current view so
+-- forward returns to it.
+function M.back()
+  if go(-1) then
+    return
+  end
+  local win = api.nvim_get_current_win()
+  local h = hist[win]
+  if h and h.list[h.pos] and h.list[h.pos].kind == 'all' then
+    return
+  end
+  remember(win)
+  navigate(M.all)
+  h = hist[win]
+  table.insert(h.list, 1, { kind = 'all' })
+  h.pos = 1
+  set_winbar(win)
+end
+
+function M.forward()
+  go(1)
+end
+
+function M.map_history(buf)
+  local o = { buffer = buf, nowait = true, silent = true }
+  for _, key in ipairs({ '<BS>', '<C-o>' }) do
+    vim.keymap.set('n', key, M.back, o)
+  end
+  for _, key in ipairs({ '<Tab>', '<C-i>' }) do
+    vim.keymap.set('n', key, M.forward, o)
+  end
+end
+
+api.nvim_create_autocmd('WinClosed', {
+  group = api.nvim_create_augroup('orch_hist', { clear = true }),
+  callback = function(a)
+    hist[tonumber(a.match)] = nil
+  end,
+})
+
 function M.open(query, project, sel)
   set_highlights()
   project = project or log.project_for(vim.fn.getcwd())
@@ -871,6 +1057,7 @@ function M.open(query, project, sel)
     task = t.id
   end
   local win = graph_window()
+  remember(win)
   local buf = scratch('orch://' .. project .. '/' .. (task or 'current'))
   api.nvim_win_set_buf(win, buf)
   setup_win(win)
@@ -896,6 +1083,7 @@ function M.open(query, project, sel)
     end,
   })
   draw(v)
+  record(win, buf)
   return v
 end
 
@@ -927,10 +1115,15 @@ local function fit(s, w)
 end
 
 local function redraw_portfolios()
-  for _, pv in pairs(portfolios) do
-    pv.changed()
+  for _, set in ipairs({ portfolios, stacks }) do
+    for _, x in pairs(set) do
+      x.changed()
+    end
   end
 end
+
+-- Tasks marked with m in the portfolio, as project .. '\t' .. task.
+local marks = {}
 
 -- Watches the state dir for new projects; each project's own feed
 -- watches its log. The timer is the fallback where fs_event is blind.
@@ -1028,7 +1221,8 @@ local function portfolio_rows()
   return waiting, tasks, running, nwait
 end
 
-local ALL_HELP = ' ↵ open  q close  (⌫ in a graph comes back here)'
+local ALL_HELP = ' ↵ open  m mark  S stack marked (or all open)'
+  .. '  ⌫ back  ⇥ fwd  ? keys  q close'
 
 local function draw_portfolio(pv)
   if not api.nvim_buf_is_valid(pv.buf) then
@@ -1059,7 +1253,8 @@ local function draw_portfolio(pv)
     'OrchDim')
   for _, r in ipairs(tasks) do
     local t, c = r.t, r.c
-    local line = ' ' .. fit(r.p, 14) .. ' ' .. fit(t.title, 28) .. ' '
+    local line = (marks[r.p .. '\t' .. t.id] and '*' or ' ')
+      .. fit(r.p, 14) .. ' ' .. fit(t.title, 28) .. ' '
     local sp = {}
     local shown = 0
     for _, nid in ipairs(t.order) do
@@ -1140,6 +1335,7 @@ function M.all()
   set_highlights()
   start_hub()
   local win = graph_window()
+  remember(win)
   local buf = scratch('orch://all')
   api.nvim_win_set_buf(win, buf)
   setup_win(win)
@@ -1183,6 +1379,21 @@ function M.all()
   vim.keymap.set('n', 'r', function()
     draw_portfolio(pv)
   end, o)
+  vim.keymap.set('n', 'm', function()
+    local g = pv.go[api.nvim_win_get_cursor(0)[1]]
+    if g and g.task then
+      local key = g.p .. '\t' .. g.task
+      marks[key] = not marks[key] or nil
+      draw_portfolio(pv)
+    end
+  end, o)
+  vim.keymap.set('n', 'S', function()
+    M.stack()
+  end, o)
+  vim.keymap.set('n', '?', function()
+    M.legend()
+  end, o)
+  M.map_history(buf)
   api.nvim_create_autocmd('CursorMoved', {
     buffer = buf,
     callback = function()
@@ -1197,10 +1408,322 @@ function M.all()
     end,
   })
   draw_portfolio(pv)
+  record(win, buf)
   return pv
 end
 
 M.tasks = M.all
+
+-- Stack: several graphs in one window ----------------------------------
+
+local STACK_HELP = ' j/k step  za/↵ fold  zM/zR all  J/K edge  ↵ detail'
+  .. '  c/x/s note  a answer  o files  ⌫ back  ? keys'
+
+-- The marked tasks, else every open one: waiting first, then running,
+-- then by last activity.
+local function stack_items()
+  local items = {}
+  local any = next(marks) ~= nil
+  for _, p in ipairs(log.projects()) do
+    local st = feed(p).st
+    for _, id in ipairs(st.task_order) do
+      local t = st.tasks[id]
+      local key = p .. '\t' .. id
+      if (any and marks[key]) or (not any and t.status == 'open') then
+        items[#items + 1] = { p = p, t = t, c = model.counts(t), key = key }
+      end
+    end
+  end
+  local function rank(it)
+    return it.c.waiting > 0 and 0 or (it.c.running > 0 and 1 or 2)
+  end
+  table.sort(items, function(a, b)
+    if rank(a) ~= rank(b) then
+      return rank(a) < rank(b)
+    end
+    return (a.t.updated or 0) > (b.t.updated or 0)
+  end)
+  return items
+end
+
+-- The buffer line of a selection { key, node }: the node's, else its
+-- task's header.
+local function stack_line(sv, sel)
+  for _, it in ipairs(sel and sv.items or {}) do
+    if it.key == sel.key then
+      return sel.node and it.node_line[sel.node] or it.h
+    end
+  end
+end
+
+local function stack_mark(sv)
+  api.nvim_buf_clear_namespace(sv.buf, ns_sel, 0, -1)
+  local l = stack_line(sv, sv.sel)
+  if not l then
+    return
+  end
+  local row = sv.rows[l]
+  local it = sv.items[row.item]
+  local body
+  if row.node then
+    mark_selection(sv.buf, row.node, it)
+    body = detail_lines(it.t, it.t.nodes[row.node])
+  else
+    api.nvim_buf_set_extmark(sv.buf, ns_sel, l - 1, 0, {
+      line_hl_group = 'OrchSel',
+      priority = 150,
+    })
+    body = {
+      ' ' .. it.p .. ' · ' .. (log.root_of(it.p) or 'path not recorded'),
+      ' task ' .. it.t.id .. (sv.collapsed[it.key] and ' · folded' or ''),
+    }
+  end
+  write_footer(sv.buf, sv.graph_end, body, STACK_HELP)
+end
+
+local function stack_select(sv, l)
+  local row = sv.rows[l]
+  sv.sel = { key = sv.items[row.item].key, node = row.node }
+  stack_mark(sv)
+  local win = vim.fn.bufwinid(sv.buf)
+  if win ~= -1 then
+    pcall(api.nvim_win_set_cursor, win, { l, 1 })
+  end
+end
+
+function draw_stack(sv)
+  if not api.nvim_buf_is_valid(sv.buf) then
+    return
+  end
+  local win = vim.fn.bufwinid(sv.buf)
+  local fw = win ~= -1 and api.nvim_win_get_width(win) or nil
+  local L, spans, rows = {}, {}, {}
+  sv.items = stack_items()
+  for i, it in ipairs(sv.items) do
+    if i > 1 then
+      L[#L + 1] = ''
+    end
+    local r = render.render(it.t, {
+      now = os.time(),
+      title_width = M.config.title_width,
+      fill_width = fw,
+    })
+    -- The header, with a fold mark; the rule under it is dropped.
+    local mk = sv.collapsed[it.key] and '▸ ' or '▾ '
+    it.h = #L + 1
+    L[it.h] = mk .. r.lines[1]
+    spans[it.h] = { { s = 0, e = #mk, g = 'dim' } }
+    for _, s in ipairs(r.spans[1]) do
+      table.insert(spans[it.h], { s = s.s + #mk, e = s.e + #mk, g = s.g })
+    end
+    rows[it.h] = { item = i }
+    it.node_line, it.edges = {}, {}
+    if not sv.collapsed[it.key] then
+      local off = it.h - r.first + 1
+      for l = r.first, #r.lines do
+        L[off + l] = r.lines[l]
+        spans[off + l] = r.spans[l]
+        local row = r.rows[l]
+        if row and row.node then
+          rows[off + l] = { item = i, node = row.node }
+          it.node_line[row.node] = off + l
+        end
+      end
+      for _, e in ipairs(r.edges) do
+        local cells = {}
+        for _, c in ipairs(e.cells) do
+          cells[#cells + 1] = { line = c.line + off, s = c.s, e = c.e }
+        end
+        it.edges[#it.edges + 1] = { from = e.from, to = e.to, cells = cells }
+      end
+    end
+  end
+  if #sv.items == 0 then
+    L[1] = ' No open orch tasks.'
+  end
+  sv.rows, sv.graph_end = rows, #L
+  if not stack_line(sv, sv.sel) and sv.items[1] then
+    local it = sv.items[1]
+    sv.sel = { key = it.key }
+    for _, id in ipairs(it.t.order) do
+      local s = it.t.nodes[id].status
+      if (s == 'running' or s == 'waiting') and it.node_line[id] then
+        sv.sel.node = id
+        break
+      end
+    end
+  end
+  vim.bo[sv.buf].modifiable = true
+  api.nvim_buf_set_lines(sv.buf, 0, -1, false, L)
+  vim.bo[sv.buf].modifiable = false
+  api.nvim_buf_clear_namespace(sv.buf, ns, 0, -1)
+  apply_spans(sv.buf, spans, 0)
+  local l = stack_line(sv, sv.sel)
+  if l then
+    stack_select(sv, l)
+  end
+end
+
+local function stack_move(sv, dir)
+  local l = (stack_line(sv, sv.sel) or 0) + dir
+  while l >= 1 and l <= sv.graph_end do
+    if sv.rows[l] then
+      return stack_select(sv, l)
+    end
+    l = l + dir
+  end
+end
+
+-- A view of the node under the cursor, for the single-graph actions.
+local function stack_target(sv)
+  local l = stack_line(sv, sv.sel)
+  local row = l and sv.rows[l]
+  if not row or not row.node then
+    return
+  end
+  local it = sv.items[row.item]
+  return { buf = sv.buf, project = it.p, task = it.t.id, sel = row.node }, it
+end
+
+local function stack_fold(sv, all, closed)
+  if all then
+    for _, it in ipairs(sv.items) do
+      sv.collapsed[it.key] = closed or nil
+    end
+    if closed and sv.sel then
+      sv.sel.node = nil
+    end
+  elseif sv.sel then
+    local key = sv.sel.key
+    sv.collapsed[key] = not sv.collapsed[key] or nil
+    sv.sel = { key = key }
+  end
+  draw_stack(sv)
+end
+
+local function map_stack(sv)
+  local o = { buffer = sv.buf, nowait = true, silent = true }
+  local function k(lhs, fn)
+    vim.keymap.set('n', lhs, fn, o)
+  end
+  local function on_node(fn)
+    return function()
+      local v, it = stack_target(sv)
+      if v then
+        fn(v, it)
+      end
+    end
+  end
+  k('j', function()
+    stack_move(sv, 1)
+  end)
+  k('k', function()
+    stack_move(sv, -1)
+  end)
+  for lhs, down in pairs({ J = true, K = false }) do
+    k(lhs, on_node(function(v, it)
+      local id = follow_pick(it.t, v.sel, it.node_line, down)
+      if id then
+        stack_select(sv, it.node_line[id])
+      end
+    end))
+  end
+  k('<CR>', function()
+    local v = stack_target(sv)
+    if v then
+      M.detail(v)
+    else
+      stack_fold(sv)
+    end
+  end)
+  k('za', function()
+    stack_fold(sv)
+  end)
+  k('zM', function()
+    stack_fold(sv, true, true)
+  end)
+  k('zR', function()
+    stack_fold(sv, true, false)
+  end)
+  for lhs, typ in pairs({ c = 'comment', x = 'concern', s = 'suggest' }) do
+    k(lhs, on_node(function(v)
+      M.note(v, typ)
+    end))
+  end
+  k('a', on_node(function(v)
+    M.answer(v)
+  end))
+  k('o', on_node(function(v)
+    M.open_files(v)
+  end))
+  k('t', M.all)
+  k('r', function()
+    draw_stack(sv)
+  end)
+  k('?', M.legend)
+  k('q', '<cmd>close<cr>')
+  M.map_history(sv.buf)
+end
+
+-- :Orch stack. e: a history entry, to restore its folds and selection.
+function M.stack(e)
+  set_highlights()
+  start_hub()
+  local win = graph_window()
+  remember(win)
+  local buf = scratch('orch://stack')
+  api.nvim_win_set_buf(win, buf)
+  setup_win(win)
+  local sv = {
+    buf = buf,
+    collapsed = e and e.collapsed or {},
+    sel = e and e.sel,
+  }
+  stacks[buf] = sv
+  local pending = false
+  function sv.changed()
+    if pending then
+      return
+    end
+    pending = true
+    vim.defer_fn(function()
+      pending = false
+      draw_stack(sv)
+    end, 50)
+  end
+  map_stack(sv)
+  local tick = uv.new_timer()
+  tick:start(M.config.tick_ms, M.config.tick_ms,
+    vim.schedule_wrap(function()
+      draw_stack(sv)
+    end))
+  api.nvim_create_autocmd('CursorMoved', {
+    buffer = buf,
+    callback = function()
+      local l = api.nvim_win_get_cursor(0)[1]
+      if sv.rows and sv.rows[l] and l ~= stack_line(sv, sv.sel) then
+        sv.sel = { key = sv.items[sv.rows[l].item].key, node = sv.rows[l].node }
+        stack_mark(sv)
+      end
+    end,
+  })
+  api.nvim_create_autocmd('BufWipeout', {
+    buffer = buf,
+    once = true,
+    callback = function()
+      tick:stop()
+      tick:close()
+      stacks[buf] = nil
+    end,
+  })
+  draw_stack(sv)
+  record(win, buf)
+  return sv
+end
+
+function M.stack_view(buf)
+  return stacks[buf or api.nvim_get_current_buf()]
+end
 
 -- Statusline -------------------------------------------------------------
 
@@ -1264,6 +1787,8 @@ function M.command(args)
   end
   if a == 'all' or a == 'tasks' then
     return M.all()
+  elseif a == 'stack' then
+    return M.stack()
   elseif a:match('^note') then
     local v = view_of()
     if v then
@@ -1276,7 +1801,7 @@ function M.command(args)
 end
 
 function M.complete()
-  local out = { 'all', 'init', 'uninit', 'doctor' }
+  local out = { 'all', 'stack', 'init', 'uninit', 'doctor' }
   local st = feed(log.project_for(vim.fn.getcwd())).st
   for _, id in ipairs(st.task_order) do
     out[#out + 1] = id

@@ -109,6 +109,16 @@ cancel`. Then:
   `↵` opens that task's graph in the same split, `⌫` there comes back.
   Notes and answers go to that task's own project log, so its sessions
   get them through their inbox hook. (`:Orch tasks` is the same.)
+  `m` marks a task (`*`); `S` stacks the marked ones.
+- `:Orch stack` (`S` in all tasks or a graph): every open task of every
+  project in one window, or only the marked ones, each as its header
+  line and its graph, waiting first, then running, then by last
+  activity. `j`/`k` walk the steps of every graph, and the step keys act
+  on the task the step belongs to. `za` / `↵` on a header folds that
+  graph, `zM` / `zR` all of them. Live from every project's log.
+- Each orch window keeps a history, like a browser: `⌫` / `<C-o>` back
+  (to all tasks when there is nothing behind), `⇥` / `<C-i>` forward.
+  The winbar shows the trail: `all ▸ routeflow-plugins ▸ Setup sort…`.
 - `:Orch note`: comment on the selected step.
 
 | Key | Does |
@@ -120,7 +130,13 @@ cancel`. Then:
 | `a` | answer the selected (or parent) decision by picking an option |
 | `o` | the step's files into the quickfix list, the first opened in the previous window |
 | `z` | fold / unfold runs of done steps |
-| `⌫` / `t` | all projects (`:Orch all`) |
+| `za` / `↵` on a header, `zM` / `zR` | stack: fold one graph, fold / unfold all |
+| `⌫` / `<C-o>` | back; all tasks when there is nothing behind |
+| `⇥` / `<C-i>` | forward |
+| `t` | all projects (`:Orch all`) |
+| `S` | stack: every open task, or the marked ones |
+| `m` | all tasks: mark / unmark a task for the stack |
+| `?` | legend and keys |
 | `r` / `q` | redraw / close |
 
 Highlight groups (`OrchDone`, `OrchRunning`, `OrchWaiting`, `OrchEdge`,
