@@ -33,7 +33,17 @@ if [ -z "$project" ]; then
     d=$(dirname "$d")
   done
   [ -e "$d/.git" ] || d=$dir
+  d=$(cd "$d" 2>/dev/null && pwd -P) || d=$dir
   project=$(basename "$d")
+  # Same rule as log.project_for: a second clone with the same basename
+  # gets the first 6 hex of sha256 of its root.
+  if [ -f "$home/$project/root" ] && [ "$(cat "$home/$project/root")" != "$d" ]
+  then
+    h=$( { printf %s "$d" | sha256sum 2>/dev/null ||
+      printf %s "$d" | shasum -a 256; } | cut -c1-6)
+    project="$project-$h"
+  fi
+  claim=$d
 fi
 
 if command -v jq >/dev/null 2>&1; then
@@ -78,6 +88,9 @@ then
 fi
 
 mkdir -p "$home/$project" || exit 0
+if [ -n "$claim" ] && [ ! -f "$home/$project/root" ]; then
+  printf %s "$claim" > "$home/$project/root"
+fi
 now=$(date -u +%s)
 ts=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 # One write(2) of the whole line on an O_APPEND file keeps concurrent

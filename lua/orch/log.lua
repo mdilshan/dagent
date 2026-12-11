@@ -34,6 +34,23 @@ function M.repo_root(dir)
   return dir
 end
 
+-- The directory each project name stands for, as written in
+-- <home>/<project>/root by the first writer of that log.
+function M.root_of(project)
+  local f = io.open(M.home() .. '/' .. project .. '/root', 'rb')
+  if not f then
+    return nil
+  end
+  local s = f:read('*a')
+  f:close()
+  return (s:gsub('%s+$', ''))
+end
+
+M.roots = {}
+
+-- The git root's basename; a second clone with the same basename gets
+-- the basename and the first 6 hex of sha256(root). The hook does the
+-- same in sh, so both land in one log.
 function M.project_for(dir)
   local env = os.getenv('ORCH_PROJECT')
   if env and env ~= '' then
@@ -45,7 +62,15 @@ function M.project_for(dir)
       dir = cpd
     end
   end
-  return basename(M.repo_root(dir))
+  local root = M.repo_root(dir)
+  root = uv.fs_realpath(root) or root
+  local name = basename(root)
+  local claimed = M.root_of(name)
+  if claimed and claimed ~= root then
+    name = name .. '-' .. vim.fn.sha256(root):sub(1, 6)
+  end
+  M.roots[name] = root
+  return name
 end
 
 function M.path(project)
@@ -98,7 +123,15 @@ function M.append(project, ev)
   ev.at = ev.at or t
   ev.ts = ev.ts or M.iso(ev.at)
   local path = M.path(project)
-  mkdir_p(path:match('^(.*)/'))
+  local dir = path:match('^(.*)/')
+  mkdir_p(dir)
+  if M.roots[project] and not uv.fs_stat(dir .. '/root') then
+    local f = io.open(dir .. '/root', 'wb')
+    if f then
+      f:write(M.roots[project])
+      f:close()
+    end
+  end
   local line = vim.json.encode(ev) .. '\n'
   local fd = assert(uv.fs_open(path, 'a', 420))
   assert(uv.fs_write(fd, line, -1))
