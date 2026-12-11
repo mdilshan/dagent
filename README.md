@@ -147,9 +147,10 @@ Maduka wires these in; nothing here edits your configs.
 
    Set `ORCH_DISABLE=1` in the environment to switch the hooks off.
 
-3. **Tell agents the protocol.** Point the project at AGENTS.md, e.g. a
-   line in its CLAUDE.md: `Follow ~/projects/orch/AGENTS.md: keep the
-   orch task graph true.`
+3. **The protocol reaches agents by itself.** On SessionStart the event
+   hook prints AGENTS.md, which Claude Code adds to the session's
+   context, so no CLAUDE.md line is needed. Set `ORCH_NO_PROTOCOL=1` to
+   record events without asking agents to report steps.
 
 4. **tmux status line** (counts: running steps, waiting steps and
    sessions, done/total of the current task):

@@ -3,8 +3,10 @@
 # line to the project's orch log. Needs only sh, date, tr, wc, cat, sed;
 # uses jq when present to keep the line small.
 #
-# Never writes to stdout: for SessionStart and UserPromptSubmit, stdout
-# would be added to the model's context. Always exits 0.
+# Writes to stdout only on SessionStart, where Claude Code adds it to the
+# session's context: the agent protocol (AGENTS.md), so no project needs
+# a CLAUDE.md line for it. ORCH_NO_PROTOCOL=1 turns that off. Every other
+# event prints nothing. Always exits 0.
 
 [ -n "$ORCH_DISABLE" ] && exit 0
 
@@ -83,4 +85,15 @@ ts=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 printf '{"v":1,"t":"hook","at":%s,"ts":"%s","e":%s}\n' \
   "$now" "$ts" "$payload" > "$tmp.l"
 cat "$tmp.l" >> "$home/$project/events.jsonl"
+
+if [ "$(field hook_event_name)" = "SessionStart" ] && [ -z "$ORCH_NO_PROTOCOL" ]
+then
+  repo=$(cd "$(dirname "$0")/.." 2>/dev/null && pwd)
+  if [ -n "$repo" ] && [ -f "$repo/AGENTS.md" ]; then
+    echo "orch is recording this session (project: $project)."
+    echo "Keep its task graph true by following this protocol:"
+    echo
+    cat "$repo/AGENTS.md"
+  fi
+fi
 exit 0
