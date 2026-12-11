@@ -1,0 +1,69 @@
+== task k1 ==
+ 1 ✓         node 1
+ 2 │         pad
+ 3 ✓         node 2
+ 4 ├─┬─╮     fork
+ 5 ✓ │ │     node 3a
+ 6 │ ✗ │     node d1
+ 7 │   ✓     node 3b
+ 8 ├───╯     join
+ 9 ✓         node 4
+10 ├─┬─╮     fork
+11 ◉ │ │     node 5
+12 │ ! │     node f1
+13 │   +     node a1
+14 ├───╯     join
+15 ○         node 6
+16 │         pad
+17 ?         node 7
+18 ├┄┬┄╮     fork
+19 ○ ┆ ┆     node o1
+20 ┆ ○ ┆     node o2
+21 ┆ ┆ ○     node o3
+22 ├┄┴┄╯     join
+23 ○         node 8
+
+1 -> 2 [edge] 2:1
+2 -> 3a [edge] 4:1
+2 -> d1 [edge] 4:1 4:2 4:3 5:3
+2 -> 3b [edge] 4:1 4:2 4:4 4:5 5:5 6:5
+3a -> 4 [edge] 6:1 7:1 8:1
+3b -> 4 [edge] 8:1 8:2 8:3 8:4 8:5
+4 -> 5 [edge] 10:1
+4 -> f1 [found] 10:1 10:2 10:3 11:3
+4 -> a1 [added] 10:1 10:2 10:4 10:5 11:5 12:5
+5 -> 6 [edge] 12:1 13:1 14:1
+a1 -> 6 [added] 14:1 14:2 14:3 14:4 14:5
+6 -> 7 [edge] 16:1
+7 -> o1 [option] 18:1
+7 -> o2 [option] 18:1 18:2 18:3 19:3
+7 -> o3 [option] 18:1 18:2 18:4 18:5 19:5 20:5
+o1 -> 8 [option] 20:1 21:1 22:1
+o2 -> 8 [option] 21:3 22:1 22:2 22:3
+o3 -> 8 [option] 22:1 22:2 22:4 22:5
+
+fixture ▸ Knowledge: one sort pipeline                 5/10  ◉1  !1
+───────────────────────────────────────────────────────────
+ ✓       1 Read the code                PLAN   1m
+ │
+ ✓       2 Design doc                   DOCS   1m
+ ├─┬─╮   fork · in parallel
+ ✓ │ │   3a Imports feed the source     NEW    agent A
+ │ ✗ │   auto-sync every 15 min         EXT    dropped
+ │   ✓   3b Never auto-sync             CHG    agent B
+ ├───╯   join
+ ✓       4 One sort pipeline            EXT    1m
+ ├─┬─╮   fork · in parallel
+ ◉ │ │   5 One sources screen           CHG    running 16m · agent A
+ │ ! │   Found: price list bug          CHG    parked · ends here
+ │   +   Added: one Sort button         CHG    added
+ ├───╯   join
+ ○       6 Prove on :5100               TEST
+ │
+ ?       7 Your call: live data         PLAN    WAITING
+ ├┄┬┄╮   3 possible paths
+ ○ ┆ ┆   Sync per source ★              opt    recommended
+ ┆ ○ ┆   Convert all at release         opt
+ ┆ ┆ ○   Freeze until synced            opt
+ ├┄┴┄╯   any path joins
+ ○       8 Report to you                DOCS

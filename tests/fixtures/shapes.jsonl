@@ -1,0 +1,31 @@
+{"v": 1, "at": 1796990460, "t": "task.new", "task": "linear", "title": "Linear chain"}
+{"v": 1, "at": 1796990520, "t": "step.add", "task": "linear", "id": "a", "title": "step a", "kind": "CHANGE"}
+{"v": 1, "at": 1796990580, "t": "step.add", "task": "linear", "id": "b", "title": "step b", "kind": "CHANGE", "after": ["a"]}
+{"v": 1, "at": 1796990640, "t": "step.add", "task": "linear", "id": "c", "title": "step c", "kind": "CHANGE", "after": ["b"]}
+{"v": 1, "at": 1796990700, "t": "step.status", "task": "linear", "id": "a", "status": "done"}
+{"v": 1, "at": 1796990760, "t": "step.status", "task": "linear", "id": "b", "status": "running"}
+{"v": 1, "at": 1796990820, "t": "task.new", "task": "diamond", "title": "Long branch rejoins"}
+{"v": 1, "at": 1796990880, "t": "step.add", "task": "diamond", "id": "a", "title": "step a", "kind": "CHANGE"}
+{"v": 1, "at": 1796990940, "t": "step.add", "task": "diamond", "id": "b1", "title": "step b1", "kind": "CHANGE", "after": ["a"]}
+{"v": 1, "at": 1796991000, "t": "step.add", "task": "diamond", "id": "c1", "title": "step c1", "kind": "CHANGE", "after": ["a"]}
+{"v": 1, "at": 1796991060, "t": "step.add", "task": "diamond", "id": "b2", "title": "step b2", "kind": "CHANGE", "after": ["b1"]}
+{"v": 1, "at": 1796991120, "t": "step.add", "task": "diamond", "id": "d", "title": "step d", "kind": "CHANGE", "after": ["b2", "c1"]}
+{"v": 1, "at": 1796991180, "t": "task.new", "task": "cross", "title": "Join crosses a live lane"}
+{"v": 1, "at": 1796991240, "t": "step.add", "task": "cross", "id": "a", "title": "step a", "kind": "CHANGE"}
+{"v": 1, "at": 1796991300, "t": "step.add", "task": "cross", "id": "x", "title": "step x", "kind": "CHANGE", "after": ["a"]}
+{"v": 1, "at": 1796991360, "t": "step.add", "task": "cross", "id": "y", "title": "step y", "kind": "CHANGE", "after": ["a"]}
+{"v": 1, "at": 1796991420, "t": "step.add", "task": "cross", "id": "z", "title": "step z", "kind": "CHANGE", "after": ["a"]}
+{"v": 1, "at": 1796991480, "t": "step.add", "task": "cross", "id": "y2", "title": "step y2", "kind": "CHANGE", "after": ["y"]}
+{"v": 1, "at": 1796991540, "t": "step.add", "task": "cross", "id": "w", "title": "step w", "kind": "CHANGE", "after": ["x", "z"]}
+{"v": 1, "at": 1796991600, "t": "step.add", "task": "cross", "id": "y3", "title": "step y3", "kind": "CHANGE", "after": ["y2"]}
+{"v": 1, "at": 1796991660, "t": "task.new", "task": "roots", "title": "Two roots meet"}
+{"v": 1, "at": 1796991720, "t": "step.add", "task": "roots", "id": "r1", "title": "step r1", "kind": "CHANGE"}
+{"v": 1, "at": 1796991780, "t": "step.add", "task": "roots", "id": "r2", "title": "step r2", "kind": "CHANGE"}
+{"v": 1, "at": 1796991840, "t": "step.add", "task": "roots", "id": "m", "title": "step m", "kind": "CHANGE", "after": ["r1", "r2"]}
+{"v": 1, "at": 1796991900, "t": "task.new", "task": "decided", "title": "Decision answered"}
+{"v": 1, "at": 1796991960, "t": "step.add", "task": "decided", "id": "q", "title": "step q", "kind": "PLAN"}
+{"v": 1, "at": 1796992020, "t": "step.status", "task": "decided", "id": "q", "status": "waiting"}
+{"v": 1, "at": 1796992080, "t": "step.add", "task": "decided", "id": "next", "title": "step next", "kind": "DOCS", "after": ["q"]}
+{"v": 1, "at": 1796992140, "t": "step.add", "task": "decided", "id": "o1", "title": "step o1", "kind": "CHANGE", "status": "option", "recommended": true, "after": ["q"]}
+{"v": 1, "at": 1796992200, "t": "step.add", "task": "decided", "id": "o2", "title": "step o2", "kind": "CHANGE", "status": "option", "after": ["q"]}
+{"v": 1, "at": 1796992260, "t": "decide", "task": "decided", "id": "q", "option": "o1", "reason": "cheapest"}

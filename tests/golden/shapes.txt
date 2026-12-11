@@ -1,0 +1,113 @@
+== task linear ==
+ 1 ✓         node a
+ 2 │         pad
+ 3 ◉         node b
+ 4 │         pad
+ 5 ○         node c
+
+a -> b [edge] 2:1
+b -> c [edge] 4:1
+
+fixture ▸ Linear chain                              1/3  ◉1
+───────────────────────────────────────────────────────
+ ✓   a step a                       CHG
+ │
+ ◉   b step b                       CHG    running 30m
+ │
+ ○   c step c                       CHG
+
+== task diamond ==
+ 1 ○         node a
+ 2 ├─╮       fork
+ 3 ○ │       node b1
+ 4 │ ○       node c1
+ 5 ○ │       node b2
+ 6 ├─╯       join
+ 7 ○         node d
+
+a -> b1 [edge] 2:1
+a -> c1 [edge] 2:1 2:2 2:3 3:3
+b1 -> b2 [edge] 4:1
+c1 -> d [edge] 5:3 6:1 6:2 6:3
+b2 -> d [edge] 6:1
+
+fixture ▸ Long branch rejoins                         0/5
+─────────────────────────────────────────────────────────
+ ○     a step a                       CHG
+ ├─╮   fork · in parallel
+ ○ │   b1 step b1                     CHG
+ │ ○   c1 step c1                     CHG
+ ○ │   b2 step b2                     CHG
+ ├─╯   join
+ ○     d step d                       CHG
+
+== task cross ==
+ 1 ○         node a
+ 2 ├─┬─╮     fork
+ 3 ○ │ │     node x
+ 4 │ ○ │     node y
+ 5 │ │ ○     node z
+ 6 │ ○ │     node y2
+ 7 ├─┼─╯     join
+ 8 ○ │       node w
+ 9   │       pad
+10   ○       node y3
+
+a -> x [edge] 2:1
+a -> y [edge] 2:1 2:2 2:3 3:3
+a -> z [edge] 2:1 2:2 2:4 2:5 3:5 4:5
+x -> w [edge] 4:1 5:1 6:1 7:1
+y -> y2 [edge] 5:3
+z -> w [edge] 6:5 7:1 7:2 7:4 7:5
+y2 -> y3 [edge] 7:3 8:3 9:3
+
+fixture ▸ Join crosses a live lane                      0/7
+───────────────────────────────────────────────────────────
+ ○       a step a                       CHG
+ ├─┬─╮   fork · in parallel
+ ○ │ │   x step x                       CHG
+ │ ○ │   y step y                       CHG
+ │ │ ○   z step z                       CHG
+ │ ○ │   y2 step y2                     CHG
+ ├─┼─╯   join
+ ○ │     w step w                       CHG
+   │
+   ○     y3 step y3                     CHG
+
+== task roots ==
+ 1 ○         node r1
+ 2 │ ○       node r2
+ 3 ├─╯       join
+ 4 ○         node m
+
+r1 -> m [edge] 2:1 3:1
+r2 -> m [edge] 3:1 3:2 3:3
+
+fixture ▸ Two roots meet                              0/3
+─────────────────────────────────────────────────────────
+ ○     r1 step r1                     CHG
+ │ ○   r2 step r2                     CHG
+ ├─╯   join
+ ○     m step m                       CHG
+
+== task decided ==
+ 1 ✓         node q
+ 2 ├┄╮       fork
+ 3 ○ ┆       node o1
+ 4 ┆ ✗       node o2
+ 5 ├┄╯       join
+ 6 ○         node next
+
+q -> o1 [option] 2:1
+q -> o2 [option] 2:1 2:2 2:3 3:3
+o1 -> next [option] 4:1 5:1
+o2 -> next [option] 5:1 5:2 5:3
+
+fixture ▸ Decision answered                           1/3
+─────────────────────────────────────────────────────────
+ ✓     q step q                       PLAN
+ ├┄╮   2 possible paths
+ ○ ┆   step o1 ★                      opt    chosen
+ ┆ ✗   step o2                        opt    not chosen
+ ├┄╯   any path joins
+ ○     next step next                 DOCS
