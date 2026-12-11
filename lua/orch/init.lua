@@ -219,7 +219,7 @@ local function detail_lines(t, n)
 end
 
 local HELP = ' j/k step  J/K child/parent  ↵ detail  c/x/s note  a answer'
-  .. '  o files  z fold  t tasks  q close'
+  .. '  o files  z fold  ⌫ all projects  q close'
 
 local function apply_spans(buf, spans, base)
   for i, sp in pairs(spans) do
@@ -491,6 +491,7 @@ function M.detail(v)
       L[#L + 1] = string.format('%-9s %s', k, val)
     end
   end
+  add('project', v.project .. ' · ' .. (log.root_of(v.project) or '?'))
   add('step', n.id .. ' · ' .. n.title)
   add('kind', n.kind)
   add('status', n.status .. (n.reason and (' (' .. n.reason .. ')') or ''))
@@ -738,7 +739,10 @@ local function map_graph(v)
     M.toggle_fold(v)
   end, o)
   k('n', 't', function()
-    M.tasks()
+    M.all()
+  end, o)
+  k('n', '<BS>', function()
+    M.all()
   end, o)
   k('n', 'r', function()
     feeds[v.project].changed()
@@ -747,11 +751,15 @@ local function map_graph(v)
   k('n', 'q', '<cmd>close<cr>', o)
 end
 
+local portfolios = {}
+
 local function graph_window()
-  for _, v in pairs(views) do
-    local win = vim.fn.bufwinid(v.buf)
-    if win ~= -1 then
-      return win
+  for _, set in ipairs({ views, portfolios }) do
+    for buf in pairs(set) do
+      local win = vim.fn.bufwinid(buf)
+      if win ~= -1 then
+        return win
+      end
     end
   end
   vim.cmd('botright vsplit')
@@ -785,7 +793,7 @@ local function setup_win(win)
   wo.list = false
 end
 
-function M.open(query, project)
+function M.open(query, project, sel)
   set_highlights()
   project = project or log.project_for(vim.fn.getcwd())
   local f = feed(project)
@@ -811,7 +819,7 @@ function M.open(query, project)
   local buf = scratch('orch://' .. project .. '/' .. (task or 'current'))
   api.nvim_win_set_buf(win, buf)
   setup_win(win)
-  local v = { buf = buf, project = project, task = task }
+  local v = { buf = buf, project = project, task = task, sel = sel }
   views[buf] = v
   map_graph(v)
   local key = 'view' .. buf
@@ -836,55 +844,308 @@ function M.open(query, project)
   return v
 end
 
-function M.tasks()
-  set_highlights()
-  local win = graph_window()
-  local buf = scratch('orch://tasks')
-  api.nvim_win_set_buf(win, buf)
-  setup_win(win)
-  local lines = { string.format(' %-14s %-28s %s', 'PROJECT', 'TASK', 'STEPS') }
-  local where = {}
-  for _, p in ipairs(log.projects()) do
-    local st = feed(p).st
-    for i = #st.task_order, 1, -1 do
-      local t = st.tasks[st.task_order[i]]
-      local c = model.counts(t)
-      local title = t.title
-      if api.nvim_strwidth(title) > 28 then
-        title = vim.fn.strcharpart(title, 0, 27) .. '…'
+-- Portfolio: every project's tasks, live --------------------------------
+
+local GLYPH = {
+  done = '●',
+  running = '◉',
+  planned = '○',
+  waiting = '?',
+  found = '!',
+  added = '+',
+}
+local GLYPH_HL = {
+  done = 'OrchDone',
+  running = 'OrchRunning',
+  planned = 'OrchPlanned',
+  waiting = 'OrchWaiting',
+  found = 'OrchFound',
+  added = 'OrchAdded',
+}
+local STRIP_MAX = 16
+
+local function fit(s, w)
+  if api.nvim_strwidth(s) > w then
+    s = vim.fn.strcharpart(s, 0, w - 1) .. '…'
+  end
+  return s .. string.rep(' ', w - api.nvim_strwidth(s))
+end
+
+local function redraw_portfolios()
+  for _, pv in pairs(portfolios) do
+    pv.changed()
+  end
+end
+
+-- Watches the state dir for new projects; each project's own feed
+-- watches its log. The timer is the fallback where fs_event is blind.
+local hub
+
+local function start_hub()
+  if hub then
+    return
+  end
+  hub = { known = {} }
+  local function rescan()
+    local new = false
+    for _, p in ipairs(log.projects()) do
+      if not hub.known[p] then
+        hub.known[p] = true
+        new = true
+        feed(p).subs.portfolio = redraw_portfolios
       end
-      title = title .. string.rep(' ', 28 - api.nvim_strwidth(title))
-      lines[#lines + 1] = string.format(
-        ' %-14s %s %d/%d%s%s%s',
-        p,
-        title,
-        c.done,
-        c.total,
-        c.running > 0 and ('  ◉' .. c.running) or '',
-        c.waiting > 0 and ('  !' .. c.waiting) or '',
-        t.status == 'done' and '  done' or ''
-      )
-      where[#lines] = { p, t.id }
+    end
+    if new then
+      redraw_portfolios()
     end
   end
-  api.nvim_buf_set_lines(buf, 0, -1, false, lines)
-  vim.bo[buf].modifiable = false
-  api.nvim_buf_set_extmark(buf, ns, 0, 0, {
-    end_col = #lines[1],
-    hl_group = 'OrchHeader',
-  })
+  local function watch_home()
+    if hub.event or not uv.fs_stat(log.home()) then
+      return
+    end
+    local ev = uv.new_fs_event()
+    if ev and ev:start(log.home(), {}, vim.schedule_wrap(function()
+      vim.defer_fn(rescan, 100)
+    end)) then
+      hub.event = ev
+    end
+  end
+  watch_home()
+  hub.timer = uv.new_timer()
+  hub.timer:start(M.config.poll_ms, M.config.poll_ms,
+    vim.schedule_wrap(function()
+      watch_home()
+      rescan()
+    end))
+  rescan()
+end
+
+local function portfolio_rows()
+  local waiting, tasks = {}, {}
+  local running, nwait = 0, 0
+  for _, p in ipairs(log.projects()) do
+    local st = feed(p).st
+    for sid, ss in pairs(st.sessions) do
+      if ss.state == 'waiting' then
+        nwait = nwait + 1
+        local t = model.current(st, { session = sid })
+        waiting[#waiting + 1] = {
+          p = p,
+          at = ss.last_at or 0,
+          text = 'session ' .. sid:sub(1, 8) .. ': '
+            .. (ss.waiting_msg or 'waiting'),
+          task = t and t.id,
+        }
+      end
+    end
+    for _, id in ipairs(st.task_order) do
+      local t = st.tasks[id]
+      local c = model.counts(t)
+      if t.status == 'open' then
+        running = running + c.running
+        nwait = nwait + c.waiting
+        for _, nid in ipairs(t.order) do
+          local n = t.nodes[nid]
+          if n.status == 'waiting' then
+            waiting[#waiting + 1] = {
+              p = p,
+              at = n.updated or t.updated,
+              text = nid .. ' ' .. n.title .. '  (' .. t.title .. ')',
+              task = t.id,
+              step = nid,
+            }
+          end
+        end
+      end
+      tasks[#tasks + 1] = { p = p, t = t, c = c }
+    end
+  end
+  table.sort(waiting, function(a, b)
+    return a.at > b.at
+  end)
+  table.sort(tasks, function(a, b)
+    local oa, ob = a.t.status == 'open', b.t.status == 'open'
+    if oa ~= ob then
+      return oa
+    end
+    return (a.t.updated or 0) > (b.t.updated or 0)
+  end)
+  return waiting, tasks, running, nwait
+end
+
+local ALL_HELP = ' ↵ open  q close  (⌫ in a graph comes back here)'
+
+local function draw_portfolio(pv)
+  if not api.nvim_buf_is_valid(pv.buf) then
+    return
+  end
+  local waiting, tasks, running, nwait = portfolio_rows()
+  local L, spans, go = {}, {}, {}
+  local function add(text, g, target)
+    L[#L + 1] = text
+    if g then
+      spans[#L] = { { s = 0, e = #text, g = g } }
+    end
+    go[#L] = target
+  end
+  add(string.format(' orch · all projects   ◉%d !%d', running, nwait),
+    'OrchHeader')
+  if #waiting > 0 then
+    add('')
+    add(' waiting on you', 'OrchWaiting')
+    for _, w in ipairs(waiting) do
+      add(' ! ' .. fit(w.p, 14) .. ' ' .. w.text, nil,
+        { p = w.p, task = w.task, step = w.step })
+      spans[#L] = { { s = 1, e = 2, g = 'OrchWaiting' } }
+    end
+  end
+  add('')
+  add(string.format(' %-14s %s %s', 'PROJECT', fit('TASK', 28), 'STEPS'),
+    'OrchDim')
+  for _, r in ipairs(tasks) do
+    local t, c = r.t, r.c
+    local line = ' ' .. fit(r.p, 14) .. ' ' .. fit(t.title, 28) .. ' '
+    local sp = {}
+    local shown = 0
+    for _, nid in ipairs(t.order) do
+      local st = t.nodes[nid].status
+      if GLYPH[st] then
+        shown = shown + 1
+        if shown > STRIP_MAX then
+          line = line .. '…'
+          break
+        end
+        sp[#sp + 1] = { s = #line, e = #line + #GLYPH[st], g = GLYPH_HL[st] }
+        line = line .. GLYPH[st]
+      end
+    end
+    line = line .. string.rep(' ', math.max(1, STRIP_MAX + 2 - shown))
+      .. c.done .. '/' .. c.total
+      .. (c.running > 0 and ('  ◉' .. c.running) or '')
+      .. (c.waiting > 0 and ('  !' .. c.waiting) or '')
+      .. (t.status == 'done' and '  done' or '')
+    if t.status == 'done' then
+      sp = { { s = 0, e = #line, g = 'OrchDim' } }
+    end
+    add(line, nil, { p = r.p, task = t.id })
+    spans[#L] = sp
+  end
+  if #tasks == 0 then
+    add(' No orch tasks yet. Start one: orch task new "<title>"', 'OrchDim')
+  end
+  pv.body_end = #L
+  add(string.rep('─', 60), 'OrchRule')
+  add('', 'OrchDim')
+  add(ALL_HELP, 'OrchDim')
+  local cur = pv.go and pv.go[api.nvim_win_get_cursor(
+    vim.fn.bufwinid(pv.buf) ~= -1 and vim.fn.bufwinid(pv.buf) or 0)[1]]
+  pv.go = go
+  vim.bo[pv.buf].modifiable = true
+  api.nvim_buf_set_lines(pv.buf, 0, -1, false, L)
+  vim.bo[pv.buf].modifiable = false
+  api.nvim_buf_clear_namespace(pv.buf, ns, 0, -1)
+  for i, sp in pairs(spans) do
+    for _, x in ipairs(sp) do
+      if x.e > x.s then
+        api.nvim_buf_set_extmark(pv.buf, ns, i - 1, x.s, {
+          end_col = x.e,
+          hl_group = x.g,
+          priority = 100,
+        })
+      end
+    end
+  end
+  local win = vim.fn.bufwinid(pv.buf)
+  if win ~= -1 then
+    local line
+    for i, g in pairs(go) do
+      if cur and g.p == cur.p and g.task == cur.task and g.step == cur.step
+      then
+        line = i
+        break
+      end
+    end
+    if not line then
+      for i = 1, #L do
+        if go[i] then
+          line = i
+          break
+        end
+      end
+    end
+    if line then
+      pcall(api.nvim_win_set_cursor, win, { line, 1 })
+    end
+  end
+  pv.hover()
+end
+
+-- :Orch all (and :Orch tasks): the portfolio in the graph split.
+function M.all()
+  set_highlights()
+  start_hub()
+  local win = graph_window()
+  local buf = scratch('orch://all')
+  api.nvim_win_set_buf(win, buf)
+  setup_win(win)
+  local pv = { buf = buf }
+  portfolios[buf] = pv
+  local pending = false
+  function pv.changed()
+    if pending then
+      return
+    end
+    pending = true
+    vim.defer_fn(function()
+      pending = false
+      draw_portfolio(pv)
+    end, 50)
+  end
+  -- The footer names the full path of the project under the cursor.
+  function pv.hover()
+    local w = vim.fn.bufwinid(buf)
+    if w == -1 or not pv.body_end then
+      return
+    end
+    local g = pv.go[api.nvim_win_get_cursor(w)[1]]
+    local text = ''
+    if g then
+      text = ' ' .. g.p .. ' · ' .. (log.root_of(g.p) or 'path not recorded')
+    end
+    vim.bo[buf].modifiable = true
+    api.nvim_buf_set_lines(buf, pv.body_end + 1, pv.body_end + 2, false,
+      { text })
+    vim.bo[buf].modifiable = false
+  end
   local o = { buffer = buf, nowait = true, silent = true }
   vim.keymap.set('n', '<CR>', function()
-    local w = where[api.nvim_win_get_cursor(0)[1]]
-    if w then
-      M.open(w[2], w[1])
+    local g = pv.go[api.nvim_win_get_cursor(0)[1]]
+    if g then
+      M.open(g.task, g.p, g.step)
     end
   end, o)
   vim.keymap.set('n', 'q', '<cmd>close<cr>', o)
-  if #lines > 1 then
-    api.nvim_win_set_cursor(win, { 2, 1 })
-  end
+  vim.keymap.set('n', 'r', function()
+    draw_portfolio(pv)
+  end, o)
+  api.nvim_create_autocmd('CursorMoved', {
+    buffer = buf,
+    callback = function()
+      pv.hover()
+    end,
+  })
+  api.nvim_create_autocmd('BufWipeout', {
+    buffer = buf,
+    once = true,
+    callback = function()
+      portfolios[buf] = nil
+    end,
+  })
+  draw_portfolio(pv)
+  return pv
 end
+
+M.tasks = M.all
 
 -- Statusline -------------------------------------------------------------
 
@@ -946,8 +1207,8 @@ function M.command(args)
   if word == 'init' or word == 'uninit' or word == 'doctor' then
     return require('orch.install').nvim(word, rest)
   end
-  if a == 'tasks' then
-    return M.tasks()
+  if a == 'all' or a == 'tasks' then
+    return M.all()
   elseif a:match('^note') then
     local v = view_of()
     if v then
@@ -960,7 +1221,7 @@ function M.command(args)
 end
 
 function M.complete()
-  local out = { 'tasks', 'init', 'uninit', 'doctor' }
+  local out = { 'all', 'init', 'uninit', 'doctor' }
   local st = feed(log.project_for(vim.fn.getcwd())).st
   for _, id in ipairs(st.task_order) do
     out[#out + 1] = id
