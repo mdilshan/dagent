@@ -9,7 +9,8 @@ local api = vim.api
 local M = {}
 
 M.config = {
-  width = 64,
+  -- nil: 45% of the screen, at least 80 columns.
+  width = nil,
   poll_ms = 2000,
   tick_ms = 30000,
   title_width = 30,
@@ -369,9 +370,11 @@ local function draw(v)
     }
     spans = {}
   else
+    local win = vim.fn.bufwinid(v.buf)
     v.r = render.render(t, {
       now = os.time(),
       title_width = M.config.title_width,
+      fill_width = win ~= -1 and api.nvim_win_get_width(win) or nil,
     })
     lines = v.r.lines
     spans = v.r.spans
@@ -748,8 +751,59 @@ local function map_graph(v)
     feeds[v.project].changed()
     draw(v)
   end, o)
+  k('n', '?', function()
+    M.legend()
+  end, o)
   k('n', 'q', '<cmd>close<cr>', o)
 end
+
+local LEGEND = {
+  ' Steps',
+  '  ✓  done            ◉  running now     ?  waiting on you',
+  '  ○  planned         ✗  dropped / not chosen',
+  '  !  found on the way           +  added mid-task',
+  '',
+  ' Lines',
+  '  │ ─      a path          ├─┬─╮   fork: steps run in parallel',
+  '  ├───╯    join: waits for every path above it',
+  '  ┆ ┄      option of a decision, not chosen yet',
+  '',
+  ' Kind of work',
+  '  PLAN  planning, deciding      DOCS  documenting',
+  '  CHG   changes existing code   EXT   extends existing code',
+  '  NEW   new code or module      TEST  proving it runs',
+  '',
+  ' Keys',
+  '  j/k  step     J/K  follow edge down / up     ↵  details',
+  '  c  comment   x  concern   s  suggest   a  answer a decision',
+  '  o  open touched files   z  fold done   t/⌫  all tasks',
+  '  r  reload    ?  this help    q  close',
+}
+
+function M.legend()
+  local buf, win = float(LEGEND, { title = ' orch: what you see ' })
+  vim.wo[win].wrap = false
+  for _, key in ipairs({ 'q', '?', '<Esc>' }) do
+    vim.keymap.set('n', key, function()
+      pcall(api.nvim_win_close, win, true)
+    end, { buffer = buf, nowait = true, silent = true })
+  end
+end
+
+local function redraw_visible()
+  for _, v in pairs(views) do
+    if vim.fn.bufwinid(v.buf) ~= -1 then
+      pcall(draw, v)
+    end
+  end
+end
+
+api.nvim_create_autocmd({ 'WinResized', 'VimResized' }, {
+  group = api.nvim_create_augroup('orch_resize', { clear = true }),
+  callback = function()
+    vim.schedule(redraw_visible)
+  end,
+})
 
 local portfolios = {}
 
@@ -764,7 +818,8 @@ local function graph_window()
   end
   vim.cmd('botright vsplit')
   local win = api.nvim_get_current_win()
-  api.nvim_win_set_width(win, M.config.width)
+  api.nvim_win_set_width(win, M.config.width
+    or math.max(80, math.floor(vim.o.columns * 0.45)))
   return win
 end
 

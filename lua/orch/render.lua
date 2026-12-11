@@ -123,6 +123,19 @@ function M.render(task, opts)
   local tw = opts.title_width or 30
   local lay = layout.layout(task)
   local gw = math.max(lay.width + 3, 4)
+  -- Fill the window: the title column takes what the graph lanes, the
+  -- kind column and the status column leave.
+  -- Never wider than the longest label needs, so the kind and status
+  -- columns stay next to the words they describe.
+  if opts.fill_width then
+    local longest = 0
+    for id, n in pairs(task.nodes or {}) do
+      longest = math.max(longest,
+        width(tostring(id) .. ' ' .. tostring(n.title or '')))
+    end
+    tw = math.max(tw, math.min(longest + 2,
+      opts.fill_width - 1 - gw - 8 - 26))
+  end
   local lines, spans, rows = {}, {}, {}
   local node_line = {}
 
