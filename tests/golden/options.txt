@@ -1,0 +1,61 @@
+== task own ==
+ 1 ?         node d
+ 2 ├┄┬┄╮     fork
+ 3 ○ ┆ ┆     node o1 (pending)
+ 4 ├┄┼┄┼┄╮   fork
+ 5 ┆ ○ ┆ ┆   node o2 (pending)
+ 6 ┆ ├┄┼┄┼┄╮ fork
+ 7 ┆ ┆ ○ ┆ ┆ node o3 (pending)
+ 8 ┆ ┆ ┆ ○ ┆ node x1 (pending)
+ 9 ┆ ┆ ┆   ○ node x2 (pending)
+10 ├┄┴┄╯     join
+11 ○         node fin (pending)
+
+d -> o1 [option] 2:1
+d -> o2 [option] 2:1 2:2 2:3 3:3 4:3
+d -> o3 [option] 2:1 2:2 2:4 2:5 3:5 4:5 5:5 6:5
+o1 -> fin [option] 4:1 5:1 6:1 7:1 8:1 9:1 10:1
+o1 -> x1 [option] 4:1 4:2 4:4 4:6 4:7 5:7 6:7 7:7
+o2 -> fin [option] 6:3 7:3 8:3 9:3 10:1 10:2 10:3
+o2 -> x2 [option] 6:3 6:4 6:6 6:8 6:9 7:9 8:9
+o3 -> fin [option] 8:5 9:5 10:1 10:2 10:4 10:5
+
+fixture ▸ New option joins only the join steps              0/4  !1
+───────────────────────────────────────────────────────────────
+ ?           d pick                         PLAN    WAITING
+ ├┄┬┄╮       3 possible paths
+ ○ ┆ ┆       one                            opt
+ ├┄┼┄┼┄╮     fork · in parallel
+ ┆ ○ ┆ ┆     two                            opt
+ ┆ ├┄┼┄┼┄╮   fork · in parallel
+ ┆ ┆ ○ ┆ ┆   three                          opt
+ ┆ ┆ ┆ ○ ┆   x1 one's own step              NEW
+ ┆ ┆ ┆   ○   x2 two's own step              NEW
+ ├┄┴┄╯       any path joins
+ ○           fin report                     DOCS
+
+== task late ==
+ 1 ✓         node d
+ 2 ├┄┬┄╮     fork
+ 3 ○ ┆ ┆     node o1
+ 4 │ ✗ ┆     node o2
+ 5 │ ┆ ✗     node o3
+ 6 ├┄┴┄╯     join
+ 7 ○         node fin
+
+d -> o1 [edge] 2:1
+d -> o2 [option] 2:1 2:2 2:3 3:3
+d -> o3 [option] 2:1 2:2 2:4 2:5 3:5 4:5
+o1 -> fin [edge] 4:1 5:1 6:1
+o2 -> fin [option] 5:3 6:1 6:2 6:3
+o3 -> fin [option] 6:1 6:2 6:4 6:5
+
+fixture ▸ Option added after the decide                 1/3
+───────────────────────────────────────────────────────────
+ ✓       d pick                         PLAN
+ ├┄┬┄╮   1 of 3 chosen
+ ○ ┆ ┆   one                            opt    chosen
+ │ ✗ ┆   two                            opt    not chosen
+ │ ┆ ✗   three, added late              opt    not chosen
+ ├┄┴┄╯   the chosen path continues
+ ○       fin report                     DOCS

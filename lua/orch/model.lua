@@ -167,26 +167,31 @@ local function attach(t, from, to, at)
   if #opts == 0 or (c and c.origin == 'option') then
     return link(t, from, to, at)
   end
+  local d = t.nodes[from]
+  d.joins = d.joins or {}
+  add_unique(d.joins, to)
   for _, o in ipairs(opts) do
     link(t, o, to, at)
   end
 end
 
--- Whether step gid, a child of option oid, is one every path joins into:
--- another option of decision d leads to it too, or oid is the only one.
+-- The steps every option of decision d joins into: those placed after
+-- the decision, and those every other option (two or more) leads to.
 local function joins(t, d, oid, gid)
-  local g = t.nodes[gid]
+  if vim.tbl_contains(d.joins or {}, gid) then
+    return true
+  end
   local others = 0
   for _, cid in ipairs(d.children) do
     local c = t.nodes[cid]
     if cid ~= oid and c and c.origin == 'option' then
       others = others + 1
-      if vim.tbl_contains(c.children, gid) then
-        return true
+      if not vim.tbl_contains(c.children, gid) then
+        return false
       end
     end
   end
-  return others == 0 and g and g.status ~= 'reverted'
+  return others >= 1
 end
 
 local function add_files(n, files)
@@ -294,6 +299,8 @@ handlers['step.add'] = function(st, ev, at)
       for _, cid in ipairs(d.children) do
         local c = t.nodes[cid]
         if c and c.origin ~= 'option' and cid ~= n.id then
+          d.joins = d.joins or {}
+          add_unique(d.joins, cid)
           link(t, n.id, cid, at)
           for i, pp in ipairs(c.parents) do
             if pp == p then
@@ -305,7 +312,7 @@ handlers['step.add'] = function(st, ev, at)
           keep[#keep + 1] = cid
           if c and c.origin == 'option' and cid ~= n.id then
             for _, gid in ipairs(c.children) do
-              if c.status ~= 'reversed' or joins(t, d, cid, gid) then
+              if joins(t, d, cid, gid) then
                 link(t, n.id, gid, at)
               end
             end
@@ -320,6 +327,18 @@ handlers['step.add'] = function(st, ev, at)
   else
     add_files(n, ev.files)
   end
+  -- An option added to a decision already decided is one not chosen; a
+  -- reopen offers it again.
+  if fresh and status == 'option' then
+    for _, p in ipairs(n.parents) do
+      local d = t.nodes[p]
+      if d and d.answer and d.status == 'done' then
+        n.status = 'dropped'
+        n.finished = at
+        n.reason = 'not chosen'
+      end
+    end
+  end
 end
 
 handlers['step.status'] = function(st, ev, at)
@@ -333,6 +352,15 @@ end
 
 handlers['edge.remove'] = function(st, ev, at)
   local t = task_get(st, ev.task, at, ev)
+  local d = t.nodes[ev.from]
+  if d and d.joins then
+    for i, x in ipairs(d.joins) do
+      if x == ev.to then
+        table.remove(d.joins, i)
+        break
+      end
+    end
+  end
   if unlink(t, ev.from, ev.to) then
     return
   end
@@ -347,7 +375,9 @@ handlers['decide'] = function(st, ev, at)
   local chosen
   for _, cid in ipairs(d.children) do
     local c = t.nodes[cid]
-    if c and c.status == 'reversed' and cid == ev.option then
+    local back = c and (c.status == 'reversed'
+      or (c.status == 'dropped' and c.reason == 'not chosen'))
+    if back and cid == ev.option then
       c.reason = nil
       c.status = 'option'
     end

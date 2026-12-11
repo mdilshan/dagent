@@ -1,0 +1,15 @@
+{"v": 1, "at": 1796995060, "t": "task.new", "task": "own", "title": "New option joins only the join steps"}
+{"v": 1, "at": 1796995120, "t": "step.add", "task": "own", "id": "d", "title": "pick", "kind": "PLAN", "status": "waiting"}
+{"v": 1, "at": 1796995180, "t": "step.add", "task": "own", "id": "o1", "title": "one", "kind": "PLAN", "after": ["d"], "status": "option"}
+{"v": 1, "at": 1796995240, "t": "step.add", "task": "own", "id": "fin", "title": "report", "kind": "DOCS", "after": ["d"]}
+{"v": 1, "at": 1796995300, "t": "step.add", "task": "own", "id": "x1", "title": "one's own step", "kind": "NEW", "after": ["o1"]}
+{"v": 1, "at": 1796995360, "t": "step.add", "task": "own", "id": "o2", "title": "two", "kind": "PLAN", "after": ["d"], "status": "option"}
+{"v": 1, "at": 1796995420, "t": "step.add", "task": "own", "id": "x2", "title": "two's own step", "kind": "NEW", "after": ["o2"]}
+{"v": 1, "at": 1796995480, "t": "step.add", "task": "own", "id": "o3", "title": "three", "kind": "PLAN", "after": ["d"], "status": "option"}
+{"v": 1, "at": 1796995540, "t": "task.new", "task": "late", "title": "Option added after the decide"}
+{"v": 1, "at": 1796995600, "t": "step.add", "task": "late", "id": "d", "title": "pick", "kind": "PLAN", "status": "waiting"}
+{"v": 1, "at": 1796995660, "t": "step.add", "task": "late", "id": "o1", "title": "one", "kind": "PLAN", "after": ["d"], "status": "option"}
+{"v": 1, "at": 1796995720, "t": "step.add", "task": "late", "id": "o2", "title": "two", "kind": "PLAN", "after": ["d"], "status": "option"}
+{"v": 1, "at": 1796995780, "t": "step.add", "task": "late", "id": "fin", "title": "report", "kind": "DOCS", "after": ["d"]}
+{"v": 1, "at": 1796995840, "t": "decide", "task": "late", "id": "d", "option": "o1"}
+{"v": 1, "at": 1796995900, "t": "step.add", "task": "late", "id": "o3", "title": "three, added late", "kind": "PLAN", "after": ["d"], "status": "option"}
