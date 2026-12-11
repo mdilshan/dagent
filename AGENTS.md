@@ -87,18 +87,22 @@ context as "Notes from the human on your orch task graph" (a hook
 delivers them once), each with its note id, step, type and text.
 `orch inbox` prints any that are still waiting.
 
-Bring each into the chat: quote it ("You asked on 3 Read the code: …")
-and answer there. Then update the graph: change steps if the answer
-changes the plan (add, drop, rescope, re-link, decide, as above), and
-record the result as one short fact on the step:
+The human also sees their note in the chat (the hook shows it), so
+answer each one in the chat, quoting it first ("You asked on 3 Read the
+code: …"). Then mark it handled.
+
+Touch the graph only when the answer changes the plan: a step added,
+dropped, rescoped or re-linked, a new path, or a decision. Then change
+the steps and record that change as one short fact on the step:
 
 ```sh
-orch outcome 3 "Clarified: two readers = services call + products call" \
-  --for n1a2b3c --kind clarified     # decided|clarified|changed|declined
-orch handled n1a2b3c                 # purely conversational, no outcome
+orch handled n1a2b3c                 # answered in chat, plan unchanged
+orch outcome 3 "Changed: split into 3a + 3b, run in parallel" \
+  --for n1a2b3c --kind changed       # changed|decided only
 ```
 
-An outcome is a fact, not the answer: no chat text goes into the graph.
+A clarification is not an outcome: it stays in the chat. No chat text
+goes into the graph.
 
 ## Do not
 

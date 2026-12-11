@@ -519,10 +519,23 @@ local function inbox_text(notes)
     lines[#lines + 1] = string.format('- %s%s%s, %s: %s', n.id, where,
       n.about and (' "' .. n.about .. '"') or '', n.type, n.text)
   end
-  lines[#lines + 1] = 'Bring each into the chat: quote it and answer there.'
-    .. ' Then update the graph: change steps if the answer changes the plan,'
-    .. ' and record the result with orch outcome <step> "<one line>"'
-    .. ' --for <id> (or orch handled <id>).'
+  lines[#lines + 1] = 'Answer each in the chat, quoting it first.'
+    .. ' Then mark it with orch handled <id>. Touch the graph only if the'
+    .. ' answer changes the plan (add, drop, rescope, re-link, decide):'
+    .. ' change the steps and record orch outcome <step> "<one line>"'
+    .. ' --for <id> --kind changed|decided.'
+  return table.concat(lines, '\n')
+end
+
+-- What the human sees in the chat: their own note, so the conversation
+-- shows what was asked before the answer.
+local function inbox_echo(notes)
+  local lines = {}
+  for _, n in ipairs(notes) do
+    lines[#lines + 1] = string.format('orch · you on %s%s (%s): %s',
+      n.step or 'the task', n.about and (' "' .. n.about .. '"') or '',
+      n.type, n.text)
+  end
   return table.concat(lines, '\n')
 end
 
@@ -589,6 +602,7 @@ function cmd.inbox(pos, opt)
   local text = inbox_text(notes)
   if opt.hook then
     out(vim.json.encode({
+      systemMessage = inbox_echo(notes),
       hookSpecificOutput = {
         hookEventName = event,
         additionalContext = text,
