@@ -16,6 +16,9 @@ local BOOL = {
   json = true,
   peek = true,
   help = true,
+  yes = true,
+  global = true,
+  nvim = true,
 }
 
 local function parse(argv)
@@ -569,6 +572,17 @@ function cmd.path(_, opt)
   out(log.path(project_of(opt)))
 end
 
+for _, mode in ipairs({ 'init', 'uninit', 'doctor' }) do
+  cmd[mode] = function(pos, opt)
+    return require('orch.install').cli(mode, vim.list_slice(pos, 2), {
+      global = opt.global,
+      yes = opt.yes,
+      nvim = opt.nvim,
+      dir = opt.cwd,
+    })
+  end
+end
+
 local HELP = [[
 orch: a live task graph for agent work (log: $ORCH_HOME or ~/.local/state/orch)
 
@@ -589,12 +603,17 @@ orch: a live task graph for agent work (log: $ORCH_HOME or ~/.local/state/orch)
   orch status [--all] [--cwd DIR] [--tmux]
   orch show [task] [--no-color|--color]
   orch json [task] | orch path
+  orch init [claude-code] [tmux] [path] [global] [--yes] [--nvim]
+        hooks, tmux status block, orch on PATH; shows the plan first
+  orch uninit [claude-code] [tmux] [path] [global] [--yes]
+  orch doctor                                       checks each part
 
 Common: --project P (default: $ORCH_PROJECT, else the git root's name),
 --task T (default: $ORCH_TASK, else the latest open task),
 --session S (default: $ORCH_SESSION).]]
 
 function M.main(argv)
+  local rc = 0
   local ok, err = pcall(function()
     local pos, opt = parse(argv)
     local name = pos[1]
@@ -606,13 +625,13 @@ function M.main(argv)
     if not f then
       fail('unknown command ' .. name .. '; try orch help')
     end
-    f(pos, opt)
+    rc = f(pos, opt) or 0
   end)
   if not ok then
     io.stderr:write('orch: ', tostring(err), '\n')
     return 1
   end
-  return 0
+  return rc
 end
 
 return M

@@ -942,6 +942,10 @@ end
 
 function M.command(args)
   local a = vim.trim(args or '')
+  local word, rest = a:match('^(%S+)%s*(.*)$')
+  if word == 'init' or word == 'uninit' or word == 'doctor' then
+    return require('orch.install').nvim(word, rest)
+  end
   if a == 'tasks' then
     return M.tasks()
   elseif a:match('^note') then
@@ -956,7 +960,7 @@ function M.command(args)
 end
 
 function M.complete()
-  local out = { 'tasks' }
+  local out = { 'tasks', 'init', 'uninit', 'doctor' }
   local st = feed(log.project_for(vim.fn.getcwd())).st
   for _, id in ipairs(st.task_order) do
     out[#out + 1] = id

@@ -6,9 +6,9 @@ vim.g.loaded_orch = true
 vim.api.nvim_create_user_command('Orch', function(o)
   require('orch').command(o.args)
 end, {
-  nargs = '?',
+  nargs = '*',
   complete = function()
     return require('orch').complete()
   end,
-  desc = 'orch task graph: :Orch [task] | :Orch tasks | :Orch note',
+  desc = 'orch: :Orch [task] | tasks | note | init | uninit | doctor',
 })
