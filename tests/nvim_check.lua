@@ -76,40 +76,37 @@ for _, l in ipairs(api.nvim_buf_get_lines(dbuf, 0, -1, false)) do
 end
 api.nvim_win_close(dwin, true)
 
--- A concern on step 4, then answer decision 7 with option 1, as the keys
--- would; then wait for the file watcher to redraw.
--- c on step 6 through the input float, typed as a person would.
-require('orch').view().sel = '6'
-feedkeys('cwatch port 5100 is free<CR>')
--- x via the API path the key uses.
-v.sel = '4'
-require('orch').note(v, 'concern', 'sort cost must stay visible')
--- a on step 7, with vim.ui.select answered by picking the first option.
-vim.ui.select = function(items, opts, cb)
-  p('--- vim.ui.select prompt "' .. opts.prompt .. '":')
-  for i, it in ipairs(items) do
-    p('  ' .. i .. '. ' .. opts.format_item(it))
-  end
-  cb(items[1])
+-- The graph is read-only: the old writing keys are gone.
+for _, key in ipairs({ 'c', 'x', 's', 'i', 'a' }) do
+  local m = vim.fn.maparg(key, 'n', false, true)
+  p('--- key ' .. key .. ': ' .. (m.buffer == 1 and 'MAPPED' or 'not mapped'))
 end
-v.sel = '7'
-feedkeys('a')
+
+-- y copies the step's token, Y the task's.
+require('orch').view().sel = '5'
+vim.fn.setreg('"', '')
+feedkeys('y')
+local plus = vim.fn.has('clipboard') == 1 and vim.fn.getreg('+') or nil
+p('--- y on 5: unnamed "' .. vim.fn.getreg('"') .. '", + "'
+  .. tostring(plus) .. '" (clipboard ' .. vim.fn.has('clipboard') .. ')')
+feedkeys('Y')
+p('--- Y: unnamed "' .. vim.fn.getreg('"') .. '"')
+
+-- A decision written to the log by the agent redraws live; the options
+-- and the steps after them stop being dotted.
+local t = require('orch').view()
+local task = require('orch.model').current(require('orch.model').fold(
+  'orch-demo', (require('orch.log').read_project('orch-demo'))))
+require('orch.log').append('orch-demo',
+  { t = 'decide', task = task.id, id = '7', option = 'o1' })
 local ok = vim.wait(5000, function()
-  local t = require('orch').view().r
-  local l = t.node_line['o2']
+  local l = t.r.node_line['o2']
   return l and (api.nvim_buf_get_lines(v.buf, l - 1, l, false)[1] or ''):find('not chosen') ~= nil
 end, 50)
 p('=== live redraw after a decision written to the log: ' .. tostring(ok))
 feedkeys('z')
-dump('after answering 7 and z (fold done steps)')
+dump('after the decision and z (fold done steps)')
 p('--- statusline: ' .. require('orch').lualine())
-p('--- notes in the log:')
-local st = require('orch.model').fold('orch-demo',
-  (require('orch.log').read_project('orch-demo')))
-for _, id in ipairs(st.note_order) do
-  local n = st.notes[id]
-  p(string.format('  %s on %s: %s', n.type, n.step, n.text))
-end
 
 -- o on step 5: touched files into the quickfix list, first one opened in
 -- the previous window.

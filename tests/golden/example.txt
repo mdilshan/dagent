@@ -17,11 +17,11 @@
 16 │         pad
 17 ?         node 7
 18 ├┄┬┄╮     fork
-19 ○ ┆ ┆     node o1
-20 ┆ ○ ┆     node o2
-21 ┆ ┆ ○     node o3
+19 ○ ┆ ┆     node o1 (pending)
+20 ┆ ○ ┆     node o2 (pending)
+21 ┆ ┆ ○     node o3 (pending)
 22 ├┄┴┄╯     join
-23 ○         node 8
+23 ○         node 8 (pending)
 
 1 -> 2 [edge] 2:1
 2 -> 3a [edge] 4:1
@@ -52,7 +52,7 @@ fixture ▸ Knowledge: one sort pipeline                 5/10  ◉1  !1
  │ ✗ │   auto-sync every 15 min         EXT    dropped
  │   ✓   3b Never auto-sync             CHG    agent B
  ├───╯   join
- ✓       4 One sort pipeline            EXT    1m  …
+ ✓       4 One sort pipeline            EXT    1m
  ├─┬─╮   fork · in parallel
  ◉ │ │   5 One sources screen           CHG    running 16m · agent A
  │ ! │   Found: price list bug          CHG    parked · ends here

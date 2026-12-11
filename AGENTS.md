@@ -73,36 +73,31 @@ orch option 7 "Convert all at release" --id o2 --risk medium ...
 orch option 7 "Freeze until synced" --id o3 --risk "medium: staleness"
 ```
 
-Steps already planned after the decision become the steps every option
-joins into. Do not continue that branch until the decision arrives; it
-reaches you as a note (below). The human answers in Neovim (`a`) or
-with `orch decide 7 o1`.
+Steps planned after the decision, before or after its options, become
+the steps every option joins into: a plain step added `--after 7` (or
+linked with `orch step link 7 x`) goes after all of 7's options, never
+beside them. A wrong edge comes out with `orch step unlink <from> <to>`.
+Until the human decides, everything below the decision is drawn dotted.
+Do not continue that branch until they answer, in the chat; then record
+it with `orch decide 7 o1`.
 
-## Notes from the human
+## Talking about the graph
 
-The chat is the conversation; the graph is the plan and its outcomes.
+The graph is read-only for the human; the chat is the conversation. When
+they mention a node, their prompt holds a token like `@orch:tj2ywnoor/fees`
+and the node's context arrives with it (`orch ctx tj2ywnoor/fees` prints
+the same). Answer in the chat.
 
-Questions, comments, concerns, suggestions and decisions arrive in your
-context as "Notes from the human on your orch task graph" (a hook
-delivers them once), each with its note id, step, type and text.
-`orch inbox` prints any that are still waiting.
-
-The human also sees their note in the chat (the hook shows it), so
-answer each one in the chat, quoting it first ("You asked on 3 Read the
-code: …"). Then mark it handled.
-
-Touch the graph only when the answer changes the plan: a step added,
-dropped, rescoped or re-linked, a new path, or a decision. Then change
-the steps and record that change as one short fact on the step:
+Change the graph only when you both agree a change to the plan: a step
+added, dropped, rescoped or re-linked, a new path, or a decision. Then
+change the steps and record the change as one short fact on the step:
 
 ```sh
-orch handled n1a2b3c                 # answered in chat, plan unchanged
 orch outcome 3 "Changed: split into 3a + 3b, run in parallel" \
-  --for n1a2b3c --kind changed       # changed|decided only
+  --kind changed                       # changed|decided
 ```
 
-A clarification is not an outcome: it stays in the chat. No chat text
-goes into the graph.
+A clarification is not an outcome: it stays in the chat.
 
 ## Do not
 

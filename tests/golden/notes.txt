@@ -17,16 +17,16 @@
 4 -> 5 [edge] 8:1
 5 -> 6 [edge] 10:1
 
-fixture ▸ Notes and outcomes                        0/6  ✉2
+fixture ▸ Notes and outcomes                        0/6
 ───────────────────────────────────────────────────────
- ○   1 old answer unseen            PLAN     ●
+ ○   1 old answer unseen            PLAN
  │
  ○   2 old answer seen              PLAN
  │
- ○   3 open question                CHG      …?
+ ○   3 open question                CHG
  │
- ○   4 open comment                 CHG      …
+ ○   4 open comment                 CHG
  │
- ○   5 outcome unseen               CHG      ●
+ ○   5 outcome unseen               CHG
  │
  ○   6 handled in chat              TEST

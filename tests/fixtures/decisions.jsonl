@@ -1,0 +1,33 @@
+{"v": 1, "at": 1796990460, "t": "task.new", "task": "pend", "title": "Decision waiting: downstream dotted"}
+{"v": 1, "at": 1796990520, "t": "step.add", "task": "pend", "id": "a", "title": "read the code", "kind": "PLAN"}
+{"v": 1, "at": 1796990580, "t": "step.status", "task": "pend", "id": "a", "status": "done"}
+{"v": 1, "at": 1796990640, "t": "step.add", "task": "pend", "id": "b", "title": "side work", "kind": "CHANGE", "after": ["a"]}
+{"v": 1, "at": 1796990700, "t": "step.add", "task": "pend", "id": "d", "title": "your call", "kind": "PLAN", "after": ["a"], "status": "waiting"}
+{"v": 1, "at": 1796990820, "t": "step.add", "task": "pend", "id": "o1", "title": "option one", "kind": "PLAN", "after": ["d"], "status": "option", "recommended": true}
+{"v": 1, "at": 1796990880, "t": "step.add", "task": "pend", "id": "o2", "title": "option two", "kind": "PLAN", "after": ["d"], "status": "option"}
+{"v": 1, "at": 1796990940, "t": "step.add", "task": "pend", "id": "late", "title": "added after options", "kind": "CHANGE", "after": ["d"]}
+{"v": 1, "at": 1796991000, "t": "step.add", "task": "pend", "id": "fin", "title": "report", "kind": "DOCS", "after": ["late", "b"]}
+{"v": 1, "at": 1796991060, "t": "task.new", "task": "chose", "title": "Decision made: chosen path solid"}
+{"v": 1, "at": 1796991120, "t": "step.add", "task": "chose", "id": "a", "title": "read the code", "kind": "PLAN"}
+{"v": 1, "at": 1796991180, "t": "step.status", "task": "chose", "id": "a", "status": "done"}
+{"v": 1, "at": 1796991240, "t": "step.add", "task": "chose", "id": "b", "title": "side work", "kind": "CHANGE", "after": ["a"]}
+{"v": 1, "at": 1796991300, "t": "step.add", "task": "chose", "id": "d", "title": "your call", "kind": "PLAN", "after": ["a"], "status": "waiting"}
+{"v": 1, "at": 1796991420, "t": "step.add", "task": "chose", "id": "o1", "title": "option one", "kind": "PLAN", "after": ["d"], "status": "option", "recommended": true}
+{"v": 1, "at": 1796991480, "t": "step.add", "task": "chose", "id": "o2", "title": "option two", "kind": "PLAN", "after": ["d"], "status": "option"}
+{"v": 1, "at": 1796991540, "t": "step.add", "task": "chose", "id": "late", "title": "added after options", "kind": "CHANGE", "after": ["d"]}
+{"v": 1, "at": 1796991600, "t": "step.add", "task": "chose", "id": "fin", "title": "report", "kind": "DOCS", "after": ["late", "b"]}
+{"v": 1, "at": 1796991660, "t": "decide", "task": "chose", "id": "d", "option": "o1"}
+{"v": 1, "at": 1796991720, "t": "task.new", "task": "unl", "title": "Link, attach after options, unlink"}
+{"v": 1, "at": 1796991780, "t": "step.add", "task": "unl", "id": "a", "title": "a", "kind": "CHANGE"}
+{"v": 1, "at": 1796991840, "t": "step.add", "task": "unl", "id": "b", "title": "b", "kind": "CHANGE", "after": ["a"]}
+{"v": 1, "at": 1796991900, "t": "step.add", "task": "unl", "id": "c", "title": "c", "kind": "CHANGE", "after": ["b"]}
+{"v": 1, "at": 1796991960, "t": "edge.add", "task": "unl", "from": "a", "to": "c"}
+{"v": 1, "at": 1796992020, "t": "edge.remove", "task": "unl", "from": "a", "to": "c"}
+{"v": 1, "at": 1796992080, "t": "step.add", "task": "unl", "id": "d", "title": "pick one", "kind": "PLAN", "after": ["c"], "status": "waiting"}
+{"v": 1, "at": 1796992140, "t": "step.add", "task": "unl", "id": "o1", "title": "yes", "kind": "PLAN", "after": ["d"], "status": "option"}
+{"v": 1, "at": 1796992200, "t": "step.add", "task": "unl", "id": "o2", "title": "no", "kind": "PLAN", "after": ["d"], "status": "option"}
+{"v": 1, "at": 1796992260, "t": "step.add", "task": "unl", "id": "z", "title": "after the decision", "kind": "CHANGE", "after": ["c"]}
+{"v": 1, "at": 1796992320, "t": "edge.add", "task": "unl", "from": "d", "to": "z"}
+{"v": 1, "at": 1796992380, "t": "step.add", "task": "unl", "id": "w", "title": "linked then unlinked", "kind": "CHANGE", "after": ["c"]}
+{"v": 1, "at": 1796992440, "t": "edge.add", "task": "unl", "from": "d", "to": "w"}
+{"v": 1, "at": 1796992500, "t": "edge.remove", "task": "unl", "from": "d", "to": "w"}

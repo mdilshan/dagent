@@ -23,9 +23,53 @@ M.GLYPH = {
   option = '○',
 }
 
+-- A decision still waiting on the human: a step waiting, or one with
+-- options not yet chosen between.
+function M.undecided(task, id)
+  local n = task.nodes[id]
+  if not n then
+    return false
+  end
+  if n.status == 'waiting' then
+    return true
+  end
+  for _, c in ipairs(n.children) do
+    local cn = task.nodes[c]
+    if cn and cn.status == 'option' then
+      return true
+    end
+  end
+  return false
+end
+
+-- Every step downstream of an undecided decision, mapped to the first
+-- such decision above it (in task order).
+function M.pending(task)
+  local out = {}
+  for _, id in ipairs(task.order) do
+    if M.undecided(task, id) then
+      local queue = { id }
+      while #queue > 0 do
+        local cur = table.remove(queue, 1)
+        for _, c in ipairs(task.nodes[cur].children) do
+          if task.nodes[c] and not out[c] and c ~= id then
+            out[c] = id
+            queue[#queue + 1] = c
+          end
+        end
+      end
+    end
+  end
+  return out
+end
+
+local function off_path(n)
+  return n.origin == 'option' and not n.chosen
+end
+
 local function edge_style(nodes, from, to)
   local f, t = nodes[from], nodes[to]
-  if f.origin == 'option' or t.origin == 'option' then
+  if off_path(f) or off_path(t) then
     return 'option'
   end
   if t.origin == 'found' then
@@ -93,6 +137,7 @@ end
 
 function M.layout(task)
   local nodes = task.nodes
+  local pending = M.pending(task)
   local placed = {}
   local lanes = {}
   local rows = {}
@@ -110,7 +155,7 @@ function M.layout(task)
         style = edge_style(nodes, from, to),
         cells = {},
       }
-      e.dashed = e.style == 'option'
+      e.dashed = e.style == 'option' or pending[to] ~= nil
       edge_of[key] = e
       edges[#edges + 1] = e
     end
@@ -260,6 +305,12 @@ function M.layout(task)
         row.edges_in[#row.edges_in + 1] = lanes[i]
       end
       row.target = id
+      row.options = true
+      for _, e in ipairs(row.edges_in) do
+        if nodes[e.from].origin ~= 'option' then
+          row.options = false
+        end
+      end
       finish(row)
       for i in pairs(merging) do
         lanes[i] = false
@@ -316,6 +367,13 @@ function M.layout(task)
       end
       frow.parent = id
       frow.count = #kids
+      frow.options = true
+      for _, c in ipairs(kids) do
+        if nodes[c].origin ~= 'option' then
+          frow.options = false
+        end
+      end
+      frow.undecided = M.undecided(task, id)
       for i, e in ipairs(lanes) do
         if i < col or i > maxs then
           if e then
@@ -373,6 +431,7 @@ function M.layout(task)
     edges = edges,
     width = width,
     node_row = placed,
+    pending = pending,
   }
 end
 

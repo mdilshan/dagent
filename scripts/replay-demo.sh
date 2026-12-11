@@ -98,7 +98,6 @@ s add a1 "one Sort button" --kind CHANGE --after 4 --status added \
   --reason "from your feedback" --size small --risk none \
   --scope "One Sort on the input screen, not one per source."
 s link a1 6
-"$orch" note 4 "keep the sort cost visible" --type comment
 
 s wait 7 --reason "knowledge already live, no review"
 "$orch" option 7 "Sync per source" --id o1 --recommended --size "1 day" \

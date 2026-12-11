@@ -156,10 +156,6 @@ function M.render(task, opts)
     if c.waiting > 0 then
       tail[#tail + 1] = { '!' .. c.waiting, 'waiting' }
     end
-    local nu = model.unread(task)
-    if nu > 0 then
-      tail[#tail + 1] = { '✉' .. nu, 'unread' }
-    end
     local total = 1 + gw + tw + 8 + 12
     local text = left
     local pad = math.max(2, total - width(left) - #right)
@@ -188,7 +184,8 @@ function M.render(task, opts)
       offs[ci] = #text
       local g
       if row.kind == 'node' and ci == 2 * row.col - 1 then
-        g = row.node and task.nodes[row.node].status
+        g = lay.pending[row.node] and 'pending'
+          or task.nodes[row.node].status
       elseif c.edges[1] then
         g = EDGE_GROUP[c.edges[1].style]
       else
@@ -211,36 +208,37 @@ function M.render(task, opts)
     if row.kind == 'node' then
       local n = task.nodes[row.node]
       r.node = n.id
+      local pend = lay.pending[n.id] ~= nil
       local lab = fit(M.label(n), tw) .. ' '
-      sp[#sp + 1] = { s = #text, e = #text + #vim.trim(lab), g = title_group(n) }
+      sp[#sp + 1] = { s = #text, e = #text + #vim.trim(lab),
+        g = pend and 'pending' or title_group(n) }
       text = text .. lab
       local k = n.origin == 'option' and 'opt' or (M.KIND_ABBR[n.kind] or n.kind)
       local kt = fit(k, 7)
-      sp[#sp + 1] = { s = #text, e = #text + #k, g = 'dim' }
+      sp[#sp + 1] = { s = #text, e = #text + #k,
+        g = pend and 'pending' or 'dim' }
       text = text .. kt
       local it, ig = info(n, now)
       if it ~= '' then
-        sp[#sp + 1] = { s = #text, e = #text + #it, g = ig }
+        sp[#sp + 1] = { s = #text, e = #text + #it,
+          g = pend and 'pending' or ig }
         text = text .. it
       end
-      local open, nu = model.marks(n)
-      for _, m in ipairs({
-        { open, open, 'asked' },
-        { nu > 0, '●', 'unread' },
-      }) do
-        if m[1] then
-          text = text .. '  '
-          sp[#sp + 1] = { s = #text, e = #text + #m[2], g = m[3] }
-          text = text .. m[2]
-        end
-      end
     elseif row.kind == 'fork' then
-      local lab = row.dashed and (row.count .. ' possible paths')
-        or 'fork · in parallel'
-      sp[#sp + 1] = { s = #text, e = #text + #lab, g = row.dashed and 'option' or 'dim' }
+      local lab = 'fork · in parallel'
+      if row.options then
+        lab = row.undecided and (row.count .. ' possible paths')
+          or ('1 of ' .. row.count .. ' chosen')
+      end
+      sp[#sp + 1] = { s = #text, e = #text + #lab,
+        g = row.options and row.undecided and 'option' or 'dim' }
       text = text .. lab
     elseif row.kind == 'join' then
-      local lab = row.dashed and 'any path joins' or 'join'
+      local lab = 'join'
+      if row.options then
+        lab = lay.pending[row.target] and 'any path joins'
+          or 'the chosen path continues'
+      end
       sp[#sp + 1] = { s = #text, e = #text + #lab, g = 'dim' }
       text = text .. lab
     end
@@ -258,6 +256,7 @@ function M.render(task, opts)
       from = e.from,
       to = e.to,
       style = e.style,
+      dashed = e.dashed,
       cells = {},
     }
     for _, c in ipairs(e.cells) do
@@ -282,62 +281,16 @@ function M.render(task, opts)
   }
 end
 
-local VERB = {
-  question = 'asked',
-  comment = 'commented',
-  concern = 'concern',
-  suggest = 'suggested',
-}
-
-local function when(at)
-  return os.date('%m-%d %H:%M', at)
-end
-
-local function folded(note)
-  return string.format('    %s %s: %s', VERB[note.type] or note.type,
-    os.date('%H:%M', note.at), note.text)
-end
-
--- A node's outcomes (newest first, each with the notes it answered folded
--- to one line) and his notes still open. No answer bodies: the
--- conversation is in the chat.
+-- A node's outcomes, newest first: read-only history.
 function M.outcomes(n)
   local out = {}
-  local quiet = {}
-  for _, note in ipairs(n.notes) do
-    if note.handled and not note.outcome and model.NOTE_TYPES[note.type] then
-      quiet[#quiet + 1] = note
-    end
-  end
-  if #n.outcomes > 0 or #quiet > 0 then
-    out[#out + 1] = 'Outcomes'
+  if #n.outcomes > 0 then
+    out[1] = 'Outcomes'
     for i = #n.outcomes, 1, -1 do
       local o = n.outcomes[i]
-      out[#out + 1] = string.format('  %s %-9s %s', when(o.at), o.kind, o.text)
-      for _, note in ipairs(o.notes) do
-        out[#out + 1] = folded(note)
-      end
+      out[#out + 1] = string.format('  %s %-9s %s',
+        os.date('%m-%d %H:%M', o.at), o.kind, o.text)
     end
-    if #quiet > 0 then
-      out[#out + 1] = '  handled in chat'
-      for _, note in ipairs(quiet) do
-        out[#out + 1] = folded(note)
-      end
-    end
-  end
-  local open = {}
-  for _, note in ipairs(n.notes) do
-    if model.open(note) then
-      open[#open + 1] = string.format('  %s %-8s %s  [%s]', when(note.at),
-        note.type, note.text, note.id)
-    end
-  end
-  if #open > 0 then
-    if #out > 0 then
-      out[#out + 1] = ''
-    end
-    out[#out + 1] = 'Open'
-    vim.list_extend(out, open)
   end
   return out
 end
@@ -350,6 +303,7 @@ function M.layout_dump(task)
     local tag = row.kind
     if row.node then
       tag = tag .. ' ' .. row.node
+        .. (lay.pending[row.node] and ' (pending)' or '')
     end
     local g = layout.graph_text(row)
     g = g .. string.rep(' ', math.max(0, 9 - width(g)))
@@ -365,7 +319,7 @@ function M.layout_dump(task)
       '%s -> %s [%s] %s',
       e.from,
       e.to,
-      e.style,
+      e.style .. (e.dashed and e.style ~= 'option' and ' dotted' or ''),
       table.concat(cells, ' ')
     )
   end
@@ -391,8 +345,7 @@ M.ANSI = {
   badge = '1;30;43',
   header = '1;97',
   rule = '90',
-  asked = '33',
-  unread = '1;95',
+  pending = '2;90',
 }
 
 function M.ansi(r, color)

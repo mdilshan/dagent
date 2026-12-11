@@ -14,7 +14,6 @@ local BOOL = {
   hook = true,
   tmux = true,
   json = true,
-  peek = true,
   help = true,
   yes = true,
   global = true,
@@ -288,8 +287,29 @@ function cmd.step(pos, opt)
     step_of(t, from)
     step_of(t, to)
     append(project, { t = 'edge.add', task = t.id, from = from, to = to }, opt)
+  elseif sub == 'unlink' then
+    local from, to = pos[3], pos[4]
+    if not from or not to then
+      fail('usage: orch step unlink <from> <to>')
+    end
+    local f = step_of(t, from)
+    step_of(t, to)
+    local linked = vim.tbl_contains(f.children, to)
+    for _, c in ipairs(f.children) do
+      local cn = t.nodes[c]
+      if cn and cn.origin == 'option'
+        and vim.tbl_contains(cn.children, to) then
+        linked = true
+      end
+    end
+    if not linked then
+      fail('no edge ' .. from .. ' -> ' .. to)
+    end
+    append(project, { t = 'edge.remove', task = t.id, from = from, to = to },
+      opt)
   else
-    fail('usage: orch step add|start|done|wait|drop|found|added|plan|link')
+    fail('usage: orch step add|start|done|wait|drop|found|added|plan|link'
+      .. '|unlink')
   end
 end
 
@@ -343,93 +363,23 @@ function cmd.decide(pos, opt)
     id = did,
     option = oid,
     reason = opt.reason,
-    note = log.new_id('d'),
-    to = step_of(t, did).session or t.session,
   }, opt)
 end
 
-function cmd.note(pos, opt)
-  local project = project_of(opt)
-  local st = load(project)
-  local t = task_of(st, opt)
-  local step, text = pos[2], pos[3]
-  if not step or not text then
-    fail('usage: orch note <step> "<text>"'
-      .. ' [--type comment|concern|suggest|question]')
-  end
-  local n = step_of(t, step)
-  local typ = opt.type or 'comment'
-  if not model.NOTE_TYPES[typ] then
-    fail('type must be comment, concern, suggest or question')
-  end
-  local to = opt.to or n.session or t.session
-  if typ == 'question' then
-    to = opt.to or model.deliver_to(st, t, n)
-    if not to then
-      io.stderr:write('orch: no session to deliver to\n')
-    end
-  end
-  local id = log.new_id('n')
-  append(project, {
-    t = 'note',
-    note = id,
-    task = t.id,
-    step = step,
-    type = typ,
-    text = text,
-    about = n.title,
-    by = opt.by or 'human',
-    session = to or vim.NIL,
-  }, {})
-  out(id)
-end
-
--- The project holding a note: the current one first, then every other.
-local function find_note(id, opt)
-  local first = project_of(opt)
-  local projects = { first }
-  for _, p in ipairs(log.projects()) do
-    if p ~= first then
-      projects[#projects + 1] = p
-    end
-  end
-  for _, p in ipairs(projects) do
-    local st = load(p)
-    if st.notes[id] then
-      return p, st, st.notes[id]
-    end
-  end
-  fail('no note ' .. id)
-end
-
 local OUTCOME_USAGE = 'usage: orch outcome <step> "<one line>"'
-  .. ' [--for <note-id>[,<id>]] [--kind decided|clarified|changed|declined]'
+  .. ' [--kind changed|decided]'
 
 function cmd.outcome(pos, opt)
   local step, text = pos[2], pos[3]
   if not step or not text then
     fail(OUTCOME_USAGE)
   end
-  local kind = opt.kind or 'clarified'
-  if not model.OUTCOME_KINDS[kind] then
-    fail('kind must be decided, clarified, changed or declined')
+  local kind = opt.kind or 'changed'
+  if kind ~= 'changed' and kind ~= 'decided' then
+    fail('kind must be changed or decided')
   end
-  local ids = split_list(opt['for'])
-  local project, st, t
-  if ids then
-    local note
-    project, st, note = find_note(ids[1], opt)
-    t = st.tasks[note.task]
-    for _, id in ipairs(ids) do
-      if not st.notes[id] then
-        fail('no note ' .. id .. ' in project ' .. project)
-      end
-    end
-  else
-    project = project_of(opt)
-    st = load(project)
-    t = task_of(st, opt)
-  end
+  local project = project_of(opt)
+  local t = task_of(load(project), opt)
   step_of(t, step)
   local oid = log.new_id('o')
   append(project, {
@@ -439,56 +389,9 @@ function cmd.outcome(pos, opt)
     step = step,
     kind = kind,
     text = text,
-    ['for'] = ids,
     by = opt.by or 'agent',
   }, opt)
   out(oid)
-end
-
-function cmd.handled(pos, opt)
-  local ids = vim.list_slice(pos, 2)
-  if #ids == 0 then
-    fail('usage: orch handled <note-id> [<note-id> ...]')
-  end
-  local project, st = find_note(ids[1], opt)
-  for _, id in ipairs(ids) do
-    if not st.notes[id] then
-      fail('no note ' .. id .. ' in project ' .. project)
-    end
-  end
-  append(project, { t = 'note.handled', notes = ids }, opt)
-end
-
--- Retired: kept so old instructions still work. Records the text as a
--- clarified outcome for the note's step.
-function cmd.reply(pos, opt)
-  local id, text = pos[2], pos[3]
-  if not id or not text then
-    fail('usage: orch outcome <step> "<one line>" --for <note-id>')
-  end
-  local _, _, q = find_note(id, opt)
-  io.stderr:write('orch: reply is retired; answer in the chat and use: orch'
-    .. ' outcome <step> "<one line>" --for <id> (recorded as clarified)\n')
-  opt['for'] = id
-  opt.kind = 'clarified'
-  opt.task = q.task
-  return cmd.outcome({ 'outcome', q.step, text }, opt)
-end
-
-function cmd.thread(pos, opt)
-  local project = project_of(opt)
-  local st = load(project)
-  local t = task_of(st, opt)
-  local step = pos[2] or fail('usage: orch thread <step>')
-  local n = step_of(t, step)
-  out(n.id .. ' · ' .. n.title)
-  local lines = render.outcomes(n)
-  if #lines == 0 then
-    out('  no outcomes or open notes')
-  end
-  for _, l in ipairs(lines) do
-    out(l)
-  end
 end
 
 function cmd.log(pos, opt)
@@ -509,107 +412,11 @@ function cmd.log(pos, opt)
   }, opt)
 end
 
-local function inbox_text(notes)
-  local lines = {
-    'Notes from the human on your orch task graph'
-      .. ' (orch show for the graph):',
-  }
-  for _, n in ipairs(notes) do
-    local where = n.step and (' on step ' .. n.step) or ''
-    lines[#lines + 1] = string.format('- %s%s%s, %s: %s', n.id, where,
-      n.about and (' "' .. n.about .. '"') or '', n.type, n.text)
-  end
-  lines[#lines + 1] = 'Answer each in the chat, quoting it first.'
-    .. ' Then mark it with orch handled <id>. Touch the graph only if the'
-    .. ' answer changes the plan (add, drop, rescope, re-link, decide):'
-    .. ' change the steps and record orch outcome <step> "<one line>"'
-    .. ' --for <id> --kind changed|decided.'
-  return table.concat(lines, '\n')
-end
-
--- What the human sees in the chat: their own note, so the conversation
--- shows what was asked before the answer.
-local function inbox_echo(notes)
-  local lines = {}
-  for _, n in ipairs(notes) do
-    lines[#lines + 1] = string.format('orch · you on %s%s (%s): %s',
-      n.step or 'the task', n.about and (' "' .. n.about .. '"') or '',
-      n.type, n.text)
-  end
-  return table.concat(lines, '\n')
-end
-
-function cmd.inbox(pos, opt)
-  local sid = pos[2]
-  local event = 'UserPromptSubmit'
+-- Retired: the graph no longer carries notes. Kept so an old hook entry
+-- that still calls it exits quietly.
+function cmd.inbox(_, opt)
   if opt.hook then
-    local raw = io.stdin:read('*a') or ''
-    local ok, e = pcall(vim.json.decode, raw)
-    if not ok or type(e) ~= 'table' then
-      return
-    end
-    -- Subagents share their parent's session id. Notes are for the
-    -- conversation the human talks to, so a subagent's tool calls must
-    -- not take them.
-    if type(e.agent_id) == 'string' and e.agent_id ~= '' then
-      return
-    end
-    sid = sid or e.session_id
-    event = e.hook_event_name or event
-    if not opt.project and not opt.cwd and e.cwd and not os.getenv(
-      'CLAUDE_PROJECT_DIR'
-    ) then
-      opt.cwd = e.cwd
-    end
-  end
-  sid = sid or session_of(opt)
-  if not sid then
-    fail('usage: orch inbox <session>')
-  end
-  -- One session can work in several projects, so its notes are looked
-  -- for in every project's log unless one is named.
-  local projects = opt.project and { opt.project } or log.projects()
-  local notes = {}
-  for _, project in ipairs(projects) do
-    -- Runs on every prompt and tool call: decode only the lines that can
-    -- carry or deliver a note. Notes hold their target session from the
-    -- moment they are written, so the rest of the log is not needed.
-    local evs = log.read(log.path(project), 0, function(line)
-      return line:find('"t":"note"', 1, true)
-        or line:find('"t":"decide"', 1, true)
-        or line:find('"t":"delivered"', 1, true)
-    end)
-    local st = model.fold(project, evs)
-    local mine = {}
-    for _, id in ipairs(st.note_order) do
-      local n = st.notes[id]
-      if not n.delivered and n.session == sid and n.by ~= 'agent' then
-        mine[#mine + 1] = n
-        notes[#notes + 1] = n
-      end
-    end
-    if #mine > 0 and not opt.peek then
-      local ids = {}
-      for _, n in ipairs(mine) do
-        ids[#ids + 1] = n.id
-      end
-      log.append(project, { t = 'delivered', notes = ids, session = sid })
-    end
-  end
-  if #notes == 0 then
-    return
-  end
-  local text = inbox_text(notes)
-  if opt.hook then
-    out(vim.json.encode({
-      systemMessage = inbox_echo(notes),
-      hookSpecificOutput = {
-        hookEventName = event,
-        additionalContext = text,
-      },
-    }))
-  else
-    out(text)
+    io.stdin:read('*a')
   end
 end
 
@@ -624,7 +431,7 @@ function cmd.status(_, opt)
   else
     projects = { project_of(opt) }
   end
-  local running, waiting, unread = 0, 0, 0
+  local running, waiting = 0, 0
   local cur
   for _, p in ipairs(projects) do
     local st = load(p)
@@ -634,7 +441,6 @@ function cmd.status(_, opt)
         local c = model.counts(t)
         running = running + c.running
         waiting = waiting + c.waiting
-        unread = unread + model.unread(t)
       end
     end
     for _, s in pairs(st.sessions) do
@@ -659,16 +465,10 @@ function cmd.status(_, opt)
     if frac ~= '' then
       parts[#parts + 1] = wrap_tmux(frac, 'colour250')
     end
-    if unread > 0 then
-      parts[#parts + 1] = wrap_tmux('✉' .. unread, 'magenta')
-    end
   else
     parts = { '◉' .. running, '!' .. waiting }
     if frac ~= '' then
       parts[#parts + 1] = frac
-    end
-    if unread > 0 then
-      parts[#parts + 1] = '✉' .. unread
     end
   end
   out(table.concat(parts, ' '))
@@ -722,6 +522,215 @@ function cmd.json(pos, opt)
   }))
 end
 
+-- Mentions: @orch:<task>[/<step>] tokens the plugin copies (y / Y). ----
+
+local function find_task_any(id, opt)
+  local first = project_of(opt)
+  local projects = { first }
+  for _, p in ipairs(log.projects()) do
+    if p ~= first then
+      projects[#projects + 1] = p
+    end
+  end
+  for _, p in ipairs(projects) do
+    local st = load(p)
+    if st.tasks[id] then
+      return p, st, st.tasks[id]
+    end
+  end
+end
+
+local function brief(t, id)
+  local n = t.nodes[id]
+  if not n then
+    return id
+  end
+  local s = n.status
+  if n.origin == 'option' then
+    s = n.chosen and 'chosen'
+      or (n.status == 'dropped' and 'not chosen' or 'option')
+  end
+  return string.format('%s "%s" (%s)', id, n.title, s)
+end
+
+local function briefs(t, ids)
+  local parts = {}
+  for _, id in ipairs(ids) do
+    parts[#parts + 1] = brief(t, id)
+  end
+  return #parts > 0 and table.concat(parts, '; ') or 'none'
+end
+
+local function root_path(t, id)
+  local chain, seen = {}, {}
+  local cur = id
+  while cur and t.nodes[cur] and not seen[cur] do
+    seen[cur] = true
+    table.insert(chain, 1, cur .. ' ' .. t.nodes[cur].title)
+    cur = t.nodes[cur].parents[1]
+  end
+  return table.concat(chain, ' > ')
+end
+
+local function ctx_step(project, t, n)
+  local layout = require('orch.layout')
+  local L = {}
+  local function add(k, v)
+    if v and v ~= '' then
+      L[#L + 1] = '  ' .. k .. ': ' .. v
+    end
+  end
+  L[1] = string.format('@orch:%s/%s: step %s "%s" in task %s "%s"'
+    .. ' (project %s)', t.id, n.id, n.id, n.title, t.id, t.title, project)
+  add('kind', n.origin == 'option' and 'option of ' .. (n.parents[1] or '?')
+    or n.kind)
+  add('status', n.status .. (n.reason and (' (' .. n.reason .. ')') or ''))
+  add('scope', n.scope)
+  add('touches', n.touches)
+  add('size', n.size)
+  add('risk', n.risk)
+  add('agent', n.agent)
+  add('files', table.concat(n.files, ', '))
+  add('parents', briefs(t, n.parents))
+  add('children', briefs(t, n.children))
+  local d = layout.pending(t)[n.id]
+  if d then
+    add('waits on', 'undecided decision ' .. brief(t, d))
+  end
+  local opts = {}
+  for _, c in ipairs(n.children) do
+    local cn = t.nodes[c]
+    if cn and cn.origin == 'option' then
+      opts[#opts + 1] = brief(t, c) .. (cn.recommended and ' recommended' or '')
+        .. (cn.scope and (': ' .. cn.scope) or '')
+    end
+  end
+  if #opts > 0 then
+    add('decision', layout.undecided(t, n.id) and 'waiting on the human'
+      or ('decided: ' .. tostring(n.answer)))
+    for i, o in ipairs(opts) do
+      add('option ' .. i, o)
+    end
+  end
+  for i = #n.outcomes, 1, -1 do
+    local o = n.outcomes[i]
+    add('outcome', os.date('%m-%d %H:%M', o.at) .. ' ' .. o.kind .. ': '
+      .. o.text)
+  end
+  add('path', root_path(t, n.id))
+  return L
+end
+
+local function ctx_task(project, t)
+  local c = model.counts(t)
+  local L = {
+    string.format('@orch:%s: task %s "%s" (project %s, %s, %d/%d done)',
+      t.id, t.id, t.title, project, t.status, c.done, c.total),
+  }
+  local r = render.render(t, { header = false })
+  for _, l in ipairs(render.ansi(r, false)) do
+    L[#L + 1] = '  ' .. l
+  end
+  for _, id in ipairs(t.order) do
+    local n = t.nodes[id]
+    if n.status == 'waiting' or n.status == 'running' then
+      L[#L + 1] = '  ' .. n.status .. ': ' .. brief(t, id)
+        .. (n.agent and (' · ' .. n.agent) or '')
+        .. (n.reason and (' · ' .. n.reason) or '')
+    end
+  end
+  return L
+end
+
+-- The context lines of one reference "<task>[/<step>]", and whether it
+-- was found.
+function M.ctx(ref, opt)
+  ref = ref:gsub('^@orch:', '')
+  local tid, sid = ref:match('^([^/]+)/(.+)$')
+  tid = tid or ref
+  local project, _, t = find_task_any(tid, opt or {})
+  if not t then
+    return { '@orch:' .. ref .. ' not found' }, false
+  end
+  if not sid then
+    return ctx_task(project, t), true
+  end
+  local n = t.nodes[sid]
+  if not n then
+    return { '@orch:' .. ref .. ' not found' }, false
+  end
+  return ctx_step(project, t, n), true
+end
+
+function cmd.ctx(pos, opt)
+  local ref = pos[2] or fail('usage: orch ctx <task>[/<step>]')
+  local lines, found = M.ctx(ref, opt)
+  out(table.concat(lines, '\n'))
+  return found and 0 or 1
+end
+
+-- The @orch: tokens in a text, in order, once each. Only the exact shape
+-- the plugin copies; a trailing full stop or dash is punctuation.
+function M.mentions(text)
+  local refs, seen = {}, {}
+  local init = 1
+  while true do
+    local s, e, ref = text:find('@orch:([%w_%.%-]+/?[%w_%.%-]*)', init)
+    if not s then
+      break
+    end
+    init = e + 1
+    local before = s > 1 and text:sub(s - 1, s - 1) or ''
+    ref = ref:gsub('[%.%-/]+$', '')
+    if not before:match('[%w_]') and ref ~= '' and not seen[ref] then
+      seen[ref] = true
+      refs[#refs + 1] = ref
+    end
+  end
+  return refs
+end
+
+local MENTION_NOTE = 'The human is referring to these orch graph nodes;'
+  .. ' answer in the chat. Change the graph only when you both agree a'
+  .. ' change to the plan.'
+
+-- UserPromptSubmit hook (--hook, payload on stdin) or a text argument:
+-- the context of every node the prompt mentions.
+function cmd.mention(pos, opt)
+  local text, event = pos[2], 'UserPromptSubmit'
+  if opt.hook then
+    local ok, e = pcall(vim.json.decode, io.stdin:read('*a') or '')
+    if not ok or type(e) ~= 'table' or type(e.prompt) ~= 'string' then
+      return
+    end
+    text = e.prompt
+    event = e.hook_event_name or event
+    if not opt.project and not opt.cwd and type(e.cwd) == 'string' then
+      opt.cwd = e.cwd
+    end
+  end
+  local refs = M.mentions(text or '')
+  if #refs == 0 then
+    return
+  end
+  local L = { MENTION_NOTE }
+  for _, ref in ipairs(refs) do
+    L[#L + 1] = ''
+    vim.list_extend(L, (M.ctx(ref, opt)))
+  end
+  local body = table.concat(L, '\n')
+  if opt.hook then
+    out(vim.json.encode({
+      hookSpecificOutput = {
+        hookEventName = event,
+        additionalContext = body,
+      },
+    }))
+  else
+    out(body)
+  end
+end
+
 function cmd.path(_, opt)
   out(log.path(project_of(opt)))
 end
@@ -748,17 +757,13 @@ orch: a live task graph for agent work (log: $ORCH_HOME or ~/.local/state/orch)
         [--after a,b] [--status planned|found|added|...] [--files f1,f2]
   orch step start|done|wait|drop|found|added|plan <id> [--reason ".."]
         [--agent NAME] [--files f1,f2]
-  orch step link <from> <to>
+  orch step link|unlink <from> <to>   after a decision: after its options
   orch option <decision-id> "<title>" [--id ID] [--recommended] [--scope ..]
   orch decide <decision-id> <option-id> [--reason ..]
-  orch note <step> "<text>" [--type comment|concern|suggest|question]
-        [--to SESSION]
-  orch outcome <step> "<one line>" [--for <note-id>]
-        [--kind decided|clarified|changed|declined]  a note's result
-  orch handled <note-id> [..]                       handled in chat only
-  orch thread <step>                                outcomes and open notes
+  orch outcome <step> "<one line>" [--kind changed|decided]  a plan change
   orch log split|decided|added|dropped|found "<text>" [--step ID] [--reason]
-  orch inbox [<session>] [--hook] [--peek]
+  orch ctx <task>[/<step>]                          a node's context
+  orch mention "<text>" | --hook                    context of @orch: tokens
   orch status [--all] [--cwd DIR] [--tmux]
   orch show [task] [--no-color|--color]
   orch json [task] | orch path

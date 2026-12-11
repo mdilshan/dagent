@@ -1,0 +1,112 @@
+== task pend ==
+ 1 ✓         node a
+ 2 ├─╮       fork
+ 3 ○ │       node b
+ 4 ┆ ?       node d
+ 5 ┆ ├┄╮     fork
+ 6 ┆ ○ ┆     node o1 (pending)
+ 7 ┆ ┆ ○     node o2 (pending)
+ 8 ┆ ├┄╯     join
+ 9 ┆ ○       node late (pending)
+10 ├┄╯       join
+11 ○         node fin (pending)
+
+a -> b [edge] 2:1
+a -> d [edge] 2:1 2:2 2:3 3:3
+b -> fin [edge dotted] 4:1 5:1 6:1 7:1 8:1 9:1 10:1
+d -> o1 [option] 5:3
+d -> o2 [option] 5:3 5:4 5:5 6:5
+o1 -> late [option] 7:3 8:3
+o2 -> late [option] 8:3 8:4 8:5
+late -> fin [edge dotted] 10:1 10:2 10:3
+
+fixture ▸ Decision waiting: downstream dotted           1/5  !1
+───────────────────────────────────────────────────────────
+ ✓       a read the code                PLAN
+ ├─╮     fork · in parallel
+ ○ │     b side work                    CHG
+ ┆ ?     d your call                    PLAN    WAITING
+ ┆ ├┄╮   2 possible paths
+ ┆ ○ ┆   option one ★                   opt    recommended
+ ┆ ┆ ○   option two                     opt
+ ┆ ├┄╯   any path joins
+ ┆ ○     late added after options       CHG
+ ├┄╯     join
+ ○       fin report                     DOCS
+
+== task chose ==
+ 1 ✓         node a
+ 2 ├─╮       fork
+ 3 ○ │       node b
+ 4 │ ✓       node d
+ 5 │ ├┄╮     fork
+ 6 │ ○ ┆     node o1
+ 7 │ │ ✗     node o2
+ 8 │ ├┄╯     join
+ 9 │ ○       node late
+10 ├─╯       join
+11 ○         node fin
+
+a -> b [edge] 2:1
+a -> d [edge] 2:1 2:2 2:3 3:3
+b -> fin [edge] 4:1 5:1 6:1 7:1 8:1 9:1 10:1
+d -> o1 [edge] 5:3
+d -> o2 [option] 5:3 5:4 5:5 6:5
+o1 -> late [edge] 7:3 8:3
+o2 -> late [option] 8:3 8:4 8:5
+late -> fin [edge] 10:1 10:2 10:3
+
+fixture ▸ Decision made: chosen path solid              2/6
+───────────────────────────────────────────────────────────
+ ✓       a read the code                PLAN
+ ├─╮     fork · in parallel
+ ○ │     b side work                    CHG
+ │ ✓     d your call                    PLAN
+ │ ├┄╮   1 of 2 chosen
+ │ ○ ┆   option one ★                   opt    chosen
+ │ │ ✗   option two                     opt    not chosen
+ │ ├┄╯   the chosen path continues
+ │ ○     late added after options       CHG
+ ├─╯     join
+ ○       fin report                     DOCS
+
+== task unl ==
+ 1 ○         node a
+ 2 │         pad
+ 3 ○         node b
+ 4 │         pad
+ 5 ○         node c
+ 6 ├┄┬─╮     fork
+ 7 ? ┆ │     node d
+ 8 ├┄┼┄┼┄╮   fork
+ 9 ┆ ┆ ○ ┆   node w
+10 ○ ┆   ┆   node o1 (pending)
+11 ┆ ┆   ○   node o2 (pending)
+12 ├┄┴┄┄┄╯   join
+13 ○         node z (pending)
+
+a -> b [edge] 2:1
+b -> c [edge] 4:1
+c -> d [edge] 6:1
+c -> z [edge dotted] 6:1 6:2 6:3 7:3 8:3 9:3 10:3 11:3 12:1 12:2 12:3
+c -> w [edge] 6:1 6:2 6:4 6:5 7:5 8:5
+d -> o1 [option] 8:1 9:1
+d -> o2 [option] 8:1 8:2 8:4 8:6 8:7 9:7 10:7
+o1 -> z [option] 11:1 12:1
+o2 -> z [option] 12:1 12:2 12:4 12:5 12:6 12:7
+
+fixture ▸ Link, attach after options, unlink              0/6  !1
+─────────────────────────────────────────────────────────────
+ ○         a a                            CHG
+ │
+ ○         b b                            CHG
+ │
+ ○         c c                            CHG
+ ├┄┬─╮     fork · in parallel
+ ? ┆ │     d pick one                     PLAN    WAITING
+ ├┄┼┄┼┄╮   2 possible paths
+ ┆ ┆ ○ ┆   w linked then unlinked         CHG
+ ○ ┆   ┆   yes                            opt
+ ┆ ┆   ○   no                             opt
+ ├┄┴┄┄┄╯   join
+ ○         z after the decision           CHG

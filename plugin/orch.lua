@@ -10,5 +10,5 @@ end, {
   complete = function()
     return require('orch').complete()
   end,
-  desc = 'orch: :Orch [task] | all | stack | note | init | uninit | doctor',
+  desc = 'orch: :Orch [task] | all | stack | init | uninit | doctor',
 })

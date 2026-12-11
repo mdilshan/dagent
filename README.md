@@ -3,7 +3,12 @@
 A live task graph for Claude Code work, in the terminal and in Neovim.
 A task is a DAG of steps (PLAN, DOCS, CHANGE, EXTEND, NEW, TEST) drawn
 one line per step with git/jj-style lanes: forks `├─┬─╮`, joins `├───╯`,
-dead ends `✗` `!`, and a decision's options as dashed `┄ ┆` branches.
+dead ends `✗` `!`, and a decision's options as dotted `┄ ┆` branches.
+Everything below a decision still waiting on you is dotted and dimmed;
+once you decide, the chosen path turns solid and the others are struck.
+The graph is read-only: you talk to the agent in the chat, and `y` on a
+node copies a token (`@orch:<task>/<step>`) that brings the node's
+context into the chat with it.
 
 ```
 orch-demo ▸ Knowledge: one sort pipeline               5/10  ◉1  !1
@@ -39,7 +44,7 @@ There is no daemon. Everything is one append-only JSONL log per project:
 
 - **Hooks** (POSIX sh) append Claude Code's hook events to it.
 - **Agents** append plan events with the `orch` CLI (see AGENTS.md).
-- **You** append notes and decisions from Neovim or the CLI.
+- **You** read it; you steer in the chat.
 - Everything that shows the graph folds the log in Lua. Nothing is lost
   while Neovim is closed.
 
@@ -77,7 +82,7 @@ cancel`. Then:
 
 | Part | Writes |
 | --- | --- |
-| claude-code | orch's hooks merged into `<git root>/.claude/settings.local.json` (`global`: `~/.claude/settings.json`). Existing keys and hooks stay, in their order; an identical command is never added twice; the old file is kept as `.bak`. Says so if `.gitignore` does not ignore the file. |
+| claude-code | orch's hooks (`orch-event.sh`, `orch-mention.sh`) merged into `<git root>/.claude/settings.local.json` (`global`: `~/.claude/settings.json`). Existing keys and hooks stay, in their order; an identical command is never added twice; the old file is kept as `.bak`. Says so if `.gitignore` does not ignore the file. Removes the entries of the retired `orch-inbox.sh` an older init added. |
 | tmux | a `# >>> orch >>>` … `# <<< orch <<<` block at the end of `~/.tmux.conf` (or `$XDG_CONFIG_HOME/tmux/tmux.conf`): status-interval 5, your current status-right with the orch counts (`--all`, every project) appended, prefix-g popup with `orch show`. Re-running replaces only the block. Sourced at once when run inside tmux. |
 | path | `~/.local/bin/orch` linked to `bin/orch`, unless an orch is already there. |
 
@@ -107,8 +112,7 @@ cancel`. Then:
   of the project under the cursor. Live: each project's log is watched,
   and the state dir too, so a new project shows up without a restart.
   `↵` opens that task's graph in the same split, `⌫` there comes back.
-  Notes and decisions go to that task's own project log, so its sessions
-  get them through their inbox hook. (`:Orch tasks` is the same.)
+  (`:Orch tasks` is the same.)
   `m` marks a task (`*`); `S` stacks the marked ones.
 - `:Orch stack` (`S` in all tasks or a graph): every open task of every
   project in one window, or only the marked ones, each as its header
@@ -119,16 +123,13 @@ cancel`. Then:
 - Each orch window keeps a history, like a browser: `⌫` / `<C-o>` back
   (to all tasks when there is nothing behind), `⇥` / `<C-i>` forward.
   The winbar shows the trail: `all ▸ routeflow-plugins ▸ Setup sort…`.
-- `:Orch note`: comment on the selected step.
 
 | Key | Does |
 | --- | --- |
 | `j` / `k` | next / previous step; the row, its edges' cells and the steps they connect are highlighted |
 | `J` / `K` | follow an edge down to a child / up to a parent |
-| `↵` | detail float: kind, status, scope, touches, size, risk, files, from, joins into, Outcomes (newest first: time, kind, line; the notes each one answered folded to one line under it), Open (your notes not yet handled), plan changes; clears the step's `●` |
-| `c` `x` `s` | comment / concern / suggest, typed in a float, written as a note |
-| `i` | ask about the step; the agent answers in the chat and records the outcome on the step |
-| `a` | answer the selected (or parent) decision by picking an option |
+| `↵` | detail float: kind, status, scope, touches, size, risk, files, from, joins into, outcomes (newest first), plan changes |
+| `y` / `Y` | copy `@orch:<task>/<step>` (`Y`: `@orch:<task>`) to the clipboard and the unnamed register, to paste in the chat |
 | `o` | the step's files into the quickfix list, the first opened in the previous window |
 | `z` | fold / unfold runs of done steps |
 | `za` / `↵` on a header, `zM` / `zR` | stack: fold one graph, fold / unfold all |
@@ -140,11 +141,8 @@ cancel`. Then:
 | `?` | legend and keys |
 | `r` / `q` | redraw / close |
 
-The chat is the conversation; the graph holds the plan and its outcomes.
-Row marks after the status: `…?` a question of yours not handled yet;
-`…` a comment, concern or suggestion not handled yet; `●` an outcome you
-have not seen (until `↵` on that step). The header, tmux and lualine
-counts add `✉N`, unseen outcomes.
+The graph is read-only. To talk about a step, press `y` on it and paste
+the token in the chat (see Mentioning a node).
 
 Highlight groups (`OrchDone`, `OrchRunning`, `OrchWaiting`, `OrchEdge`,
 `OrchSelEdge`, …) link to diagnostic and standard groups by default.
@@ -154,38 +152,29 @@ Highlight groups (`OrchDone`, `OrchRunning`, `OrchWaiting`, `OrchEdge`,
 ```sh
 orch show            # the graph, coloured when stdout is a terminal
 orch tasks           # PROJECT  ID  TASK  STRIP, open tasks
-orch status          # ◉2 !1 5/8 ✉1  (--all: every project, as tmux shows)
-orch thread 3        # step 3's outcomes and open notes
-orch outcome 3 "Decided: A" --for <id> --kind decided   # (agents)
-orch handled <id>    # (agents) a note answered in chat, no outcome
+orch status          # ◉2 !1 5/8  (--all: every project, as tmux shows)
+orch ctx tj2ywnoor/fees   # one node's context (what a mention brings)
+orch outcome 3 "Changed: split" --kind changed   # (agents) a plan change
+orch step unlink 4 6 # (agents) take a wrong edge out
 orch json            # lines, node -> line, edge cells (for other clients)
 orch help
 ```
 
-### Steering a running session
+### Mentioning a node in the chat
 
-Notes (comment, concern, suggest, question) and decisions are events in
-the log, addressed to the session that owns the step (the one that added
-or started it) or else the task's session. A question with neither goes
-to the latest session still open in the project ("no session to deliver
-to" when there is none). The inbox lists each note's id, step, type and
-text and tells the agent to bring it into the chat, answer there, change
-the graph if the plan changes, and record the result with `orch outcome
-<step> "<one line>" --for <id>` (or `orch handled <id>`). Opening the
-step's detail appends `note.seen` for its outcomes.
+`y` on a step copies `@orch:<task>/<step>` (`Y`: `@orch:<task>`). Paste
+it into your Claude Code prompt. `hooks/orch-mention.sh` runs on
+UserPromptSubmit; when the prompt holds one or more of these tokens it
+runs `orch ctx` for each and hands the result to the session as
+`additionalContext`: the step's kind, status, scope, touches, size,
+risk, agent, files, parents and children, whether it waits on an
+undecided decision, a decision's options, outcomes, and the path from
+the root. A task token brings the graph and its waiting and running
+steps. A token that matches nothing says `@orch:… not found`. Prompts
+without a token cost nothing (the script checks before starting orch).
 
-a. **Hook (built):** `hooks/orch-inbox.sh` runs on UserPromptSubmit and
-   PostToolUse. It prints undelivered notes for that session as
-   `hookSpecificOutput.additionalContext` and appends a `delivered`
-   event, so each note reaches the agent once, at its next tool call or
-   prompt. It reads only the note lines of the log, so it stays fast.
-   `orch inbox <session>` does the same by hand (`--peek` to look
-   without marking).
-
-b. **Resume:** for a session that has stopped,
-   `claude --resume <session-id> "<note>"` continues it with the note
-   as the prompt. The session id is in `:Orch` detail (`session`) and in
-   the log.
+The agent answers in the chat and changes the graph only when you both
+agree a change to the plan.
 
 ## The log
 
@@ -198,13 +187,11 @@ One JSON object per line. Common fields: `v` (1), `t` (type), `at`
 | `task.done`, `task.reopen` | task |
 | `step.add` | task, id, title, kind, status, after[], scope, touches, size, risk, agent, files[], recommended, reason, session |
 | `step.status` | task, id, status, reason, agent, files[], session |
-| `edge.add` | task, from, to |
-| `decide` | task, id (decision), option, reason, note, to |
-| `note` | note (id), task, step, type, text, about (step title), by, session; an old `type: answer` note folds as a clarified outcome |
-| `outcome` | outcome (id), task, step, kind (decided, clarified, changed, declined), text, for[] (notes it handles), by |
-| `note.handled` | notes[] |
-| `note.seen` | notes[] (outcome ids) |
-| `delivered` | notes[], session |
+| `edge.add` | task, from, to (from a decision with options: after each option) |
+| `edge.remove` | task, from, to (same rule) |
+| `decide` | task, id (decision), option, reason |
+| `outcome` | outcome (id), task, step, kind (changed, decided; old logs also clarified, declined), text, by |
+| `note`, `note.handled`, `note.seen`, `delivered` | retired; old lines still load (an old `type: answer` note folds as a clarified outcome) |
 | `plan` | task, kind (split, decided, …), text, step, reason |
 | `hook` | e: the Claude Code hook payload (slimmed when jq is present) |
 
@@ -256,18 +243,15 @@ What `:Orch init` writes, if you would rather do it by hand.
            { "type": "command", "timeout": 5,
              "command": "/home/mdils/projects/orch/hooks/orch-event.sh" },
            { "type": "command", "timeout": 10,
-             "command": "/home/mdils/projects/orch/hooks/orch-inbox.sh" } ] }
+             "command": "/home/mdils/projects/orch/hooks/orch-mention.sh" } ] }
        ],
        "PreToolUse": [
          { "hooks": [ { "type": "command", "timeout": 5,
            "command": "/home/mdils/projects/orch/hooks/orch-event.sh" } ] }
        ],
        "PostToolUse": [
-         { "hooks": [
-           { "type": "command", "timeout": 5,
-             "command": "/home/mdils/projects/orch/hooks/orch-event.sh" },
-           { "type": "command", "timeout": 10,
-             "command": "/home/mdils/projects/orch/hooks/orch-inbox.sh" } ] }
+         { "hooks": [ { "type": "command", "timeout": 5,
+           "command": "/home/mdils/projects/orch/hooks/orch-event.sh" } ] }
        ],
        "SubagentStart": [
          { "hooks": [ { "type": "command", "timeout": 5,
@@ -312,8 +296,8 @@ What `:Orch init` writes, if you would rather do it by hand.
    | Stop | session idle |
    | TaskCreated / TaskCompleted | steps in a "Claude tasks" task for the session |
 
-   `orch-inbox.sh` on UserPromptSubmit and PostToolUse hands the session
-   any notes left for it (see Steering), as `additionalContext`.
+   `orch-mention.sh` on UserPromptSubmit hands the session the context
+   of any `@orch:` node the prompt mentions, as `additionalContext`.
 
    Set `ORCH_DISABLE=1` in the environment to switch the hooks off.
 

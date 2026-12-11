@@ -124,6 +124,52 @@ local function link(t, from, to, at)
   add_unique(c.parents, from)
 end
 
+local function unlink(t, from, to)
+  local p, c = t.nodes[from], t.nodes[to]
+  if not p or not c then
+    return false
+  end
+  local hit = false
+  for i, x in ipairs(p.children) do
+    if x == to then
+      table.remove(p.children, i)
+      hit = true
+      break
+    end
+  end
+  for i, x in ipairs(c.parents) do
+    if x == from then
+      table.remove(c.parents, i)
+      break
+    end
+  end
+  return hit
+end
+
+local function options_of(t, id)
+  local out = {}
+  for _, cid in ipairs(t.nodes[id] and t.nodes[id].children or {}) do
+    local c = t.nodes[cid]
+    if c and c.origin == 'option' then
+      out[#out + 1] = cid
+    end
+  end
+  return out
+end
+
+-- A decision's options are alternatives: a plain step after the decision
+-- goes after every option, never beside them.
+local function attach(t, from, to, at)
+  local c = t.nodes[to]
+  local opts = options_of(t, from)
+  if #opts == 0 or (c and c.origin == 'option') then
+    return link(t, from, to, at)
+  end
+  for _, o in ipairs(opts) do
+    link(t, o, to, at)
+  end
+end
+
 local function add_files(n, files)
   if type(files) == 'string' then
     files = vim.split(files, ',', { trimempty = true })
@@ -205,10 +251,14 @@ handlers['step.add'] = function(st, ev, at)
   if type(after) == 'string' then
     after = vim.split(after, ',', { trimempty = true })
   end
-  for _, p in ipairs(after or {}) do
-    link(t, vim.trim(p), n.id, at)
-  end
   local status = ev.status or n.status or 'planned'
+  for _, p in ipairs(after or {}) do
+    if status == 'option' then
+      link(t, vim.trim(p), n.id, at)
+    else
+      attach(t, vim.trim(p), n.id, at)
+    end
+  end
   if fresh and (status == 'found' or status == 'added' or status == 'option')
   then
     n.origin = status
@@ -254,7 +304,17 @@ handlers['step.status'] = function(st, ev, at)
 end
 
 handlers['edge.add'] = function(st, ev, at)
-  link(task_get(st, ev.task, at, ev), ev.from, ev.to, at)
+  attach(task_get(st, ev.task, at, ev), ev.from, ev.to, at)
+end
+
+handlers['edge.remove'] = function(st, ev, at)
+  local t = task_get(st, ev.task, at, ev)
+  if unlink(t, ev.from, ev.to) then
+    return
+  end
+  for _, o in ipairs(options_of(t, ev.from)) do
+    unlink(t, o, ev.to)
+  end
 end
 
 handlers['decide'] = function(st, ev, at)
@@ -548,66 +608,6 @@ function M.counts(t)
     end
   end
   return { total = total, done = done, running = running, waiting = waiting }
-end
-
-local function unseen(o)
-  return o.by ~= 'human' and not o.seen
-end
-
--- A human note the agent has still to bring into the chat.
-function M.open(note)
-  return M.NOTE_TYPES[note.type] and note.by ~= 'agent' and not note.handled
-end
-
--- A node's marks: '…?' an open question, '…' another open note, nil none;
--- and how many of its outcomes he has not seen.
-function M.marks(n)
-  local mark, nu = nil, 0
-  for _, note in ipairs(n.notes) do
-    if M.open(note) then
-      if note.type == 'question' then
-        mark = '…?'
-      else
-        mark = mark or '…'
-      end
-    end
-  end
-  for _, o in ipairs(n.outcomes) do
-    if unseen(o) then
-      nu = nu + 1
-    end
-  end
-  return mark, nu
-end
-
-function M.unseen(o)
-  return unseen(o)
-end
-
-function M.unread(t)
-  local c = 0
-  for _, o in ipairs(t.outcomes) do
-    if unseen(o) then
-      c = c + 1
-    end
-  end
-  return c
-end
-
--- Where a question goes: the step's session, the task's, else the latest
--- session still open in the project.
-function M.deliver_to(st, t, n)
-  local sid = (n and n.session) or t.session
-  if sid then
-    return sid
-  end
-  local best
-  for _, s in pairs(st.sessions) do
-    if s.state ~= 'ended' and (not best or s.last_at > best.last_at) then
-      best = s
-    end
-  end
-  return best and best.id
 end
 
 -- The latest open task by activity, or the latest task of any status.

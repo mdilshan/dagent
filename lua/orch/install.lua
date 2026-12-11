@@ -15,17 +15,20 @@ local ROOT = realpath(
   vim.fn.fnamemodify(debug.getinfo(1, 'S').source:sub(2), ':p:h:h:h')
 )
 local EVENT = ROOT .. '/hooks/orch-event.sh'
+local MENTION = ROOT .. '/hooks/orch-mention.sh'
+-- Retired: init removes its old entries.
 local INBOX = ROOT .. '/hooks/orch-inbox.sh'
 local BIN = ROOT .. '/bin/orch'
 M.root, M.bin = ROOT, BIN
 
-local OURS = { [EVENT] = true, [INBOX] = true }
-local TIMEOUT = { [EVENT] = 5, [INBOX] = 10 }
+local OURS = { [EVENT] = true, [MENTION] = true, [INBOX] = true }
+local RETIRED = { [INBOX] = true }
+local TIMEOUT = { [EVENT] = 5, [MENTION] = 10 }
 local HOOKS = {
   { 'SessionStart', { EVENT } },
-  { 'UserPromptSubmit', { EVENT, INBOX } },
+  { 'UserPromptSubmit', { EVENT, MENTION } },
   { 'PreToolUse', { EVENT } },
-  { 'PostToolUse', { EVENT, INBOX } },
+  { 'PostToolUse', { EVENT } },
   { 'SubagentStart', { EVENT } },
   { 'SubagentStop', { EVENT } },
   { 'TaskCreated', { EVENT } },
@@ -332,9 +335,11 @@ local function merge(root, said)
   return n
 end
 
--- Removes exactly the entries whose command is one of orch's scripts; a
--- group, event or "hooks" left empty by that removal goes with it.
-local function strip(root, said)
+-- Removes exactly the entries whose command is one of `which` (default:
+-- every orch script); a group, event or "hooks" left empty by that removal
+-- goes with it.
+local function strip(root, said, which)
+  which = which or OURS
   local hooks = root:get('hooks')
   if not is(hooks, Obj) then
     return 0
@@ -349,7 +354,7 @@ local function strip(root, said)
         if is(hs, ARR) and #hs > 0 then
           for hi = #hs, 1, -1 do
             local c = is(hs[hi], Obj) and hs[hi]:get('command')
-            if OURS[c] then
+            if which[c] then
               table.remove(hs, hi)
               table.insert(names, 1, short(c))
             end
@@ -413,6 +418,22 @@ local function count_ours(path)
   return have, want
 end
 
+local function has_retired(path)
+  local ok, _, root = pcall(load_settings, path)
+  local hooks = ok and root:get('hooks')
+  if not is(hooks, Obj) then
+    return false
+  end
+  for _, ev in ipairs(hooks.keys) do
+    for c in pairs(RETIRED) do
+      if has_cmd(hooks:get(ev), c) then
+        return true
+      end
+    end
+  end
+  return false
+end
+
 local function settings_action(o, mode)
   local path = settings_path(o)
   local old, root, raw = load_settings(path)
@@ -424,8 +445,14 @@ local function settings_action(o, mode)
     preview = said,
     notes = {},
   }
-  local n = (mode == 'init' and merge or strip)(root, said)
-  if n == 0 then
+  local gone, n = 0, 0
+  if mode == 'init' then
+    gone = strip(root, said, RETIRED)
+    n = merge(root, said)
+  else
+    n = strip(root, said)
+  end
+  if n + gone == 0 then
     a.unchanged = mode == 'init' and 'orch hooks already there'
       or 'no orch hooks there'
     return a
@@ -445,8 +472,9 @@ local function settings_action(o, mode)
   end
   a.new, a.old = new, old
   local verb = mode == 'init' and 'added' or 'removed'
-  a.done = ('%s %d orch hook%s in %s'):format(
-    verb, n, n == 1 and '' or 's', tilde(path))
+  a.done = ('%s %d orch hook%s%s in %s'):format(
+    verb, n, n == 1 and '' or 's',
+    gone > 0 and (', removed ' .. gone .. ' retired') or '', tilde(path))
   if not o.global and mode == 'init' and o.git then
     local gi = o.root .. '/.gitignore'
     if uv.fs_stat(gi) then
@@ -916,7 +944,11 @@ function M.doctor(o)
     local have, want = count_ours(p)
     if have == nil then
       check(false, tilde(p) .. ': ' .. tostring(want), 'fix the JSON')
-    elseif have > 0 then
+    elseif has_retired(p) then
+      check(false, 'retired inbox hook in ' .. tilde(p), 'orch init'
+        .. ' claude-code' .. (p:find('settings.json$') and ' global' or ''))
+    end
+    if have and have > 0 then
       where[#where + 1] = ('%s (%d/%d)'):format(tilde(p), have, want)
       if have < want then
         check(false, 'hooks partly in ' .. tilde(p), 'orch init claude-code'
@@ -927,7 +959,7 @@ function M.doctor(o)
   check(#where > 0, 'Claude Code hooks: '
     .. (#where > 0 and table.concat(where, ', ') or 'none for this project'),
     'orch init claude-code')
-  for _, s in ipairs({ EVENT, INBOX }) do
+  for _, s in ipairs({ EVENT, MENTION }) do
     check(uv.fs_access(s, 'X') == true, 'hook script ' .. tilde(s),
       'chmod +x ' .. tilde(s))
   end
