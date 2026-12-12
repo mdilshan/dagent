@@ -322,8 +322,8 @@ local function highlight_selection(v)
   write_footer(v.buf, v.graph_end, detail_lines(t, t.nodes[v.sel]), HELP)
 end
 
-local function fold_ranges(v)
-  local t = cur_task(v)
+-- Runs of done steps in a rendered graph r of task t, as line ranges.
+local function done_runs(t, r, last)
   local ranges = {}
   local start, last_node, nodes, done = nil, nil, 0, 0
   local function close()
@@ -332,10 +332,10 @@ local function fold_ranges(v)
     end
     start, last_node, nodes, done = nil, nil, 0, 0
   end
-  for l = v.r.first, v.graph_end do
-    local r = v.r.rows[l]
-    if r and r.node then
-      local s = t.nodes[r.node].status
+  for l = r.first, last do
+    local row = r.rows[l]
+    if row and row.node then
+      local s = t.nodes[row.node].status
       if s == 'done' or s == 'dropped' then
         start = start or l
         last_node = l
@@ -344,7 +344,7 @@ local function fold_ranges(v)
       else
         close()
       end
-    elseif not r then
+    elseif not row then
       close()
     end
   end
@@ -352,19 +352,23 @@ local function fold_ranges(v)
   return ranges
 end
 
-local function apply_folds(v)
-  local win = vim.fn.bufwinid(v.buf)
+-- Replaces the window's folds with ranges, each { first, last }.
+local function set_folds(buf, ranges)
+  local win = vim.fn.bufwinid(buf)
   if win == -1 then
     return
   end
   api.nvim_win_call(win, function()
     vim.cmd('silent! normal! zE')
-    if v.folded then
-      for _, rg in ipairs(fold_ranges(v)) do
-        vim.cmd(string.format('%d,%dfold', rg[1], rg[2]))
-      end
+    for _, rg in ipairs(ranges) do
+      vim.cmd(string.format('%d,%dfold', rg[1], rg[2]))
     end
   end)
+end
+
+local function apply_folds(v)
+  local t = cur_task(v)
+  set_folds(v.buf, (v.folded and t) and done_runs(t, v.r, v.graph_end) or {})
 end
 
 local function place_cursor(v)
@@ -633,8 +637,10 @@ end
 function M.foldtext()
   local n = 0
   local v = view_of()
+  local sv = stacks[api.nvim_get_current_buf()]
+  local rows = v and v.r.rows or (sv and sv.rows) or {}
   for l = vim.v.foldstart, vim.v.foldend do
-    local r = v and v.r.rows[l]
+    local r = rows[l]
     if r and r.node then
       n = n + 1
     end
@@ -718,7 +724,8 @@ local LEGEND = {
   '  o  open touched files   z  fold done   t  all tasks',
   '  ⌫/^o  back (all tasks when none)   ⇥/^i  forward',
   '  S  stack: every open task, or those marked with m in all tasks',
-  '  stack: za/↵ on a header fold it   zM/zR fold / unfold all',
+  '  stack: z  fold done in that graph   za/↵ on a header fold it',
+  '         zM/zR fold / unfold all',
   '  r  reload    ?  this help    q  close',
 }
 
@@ -914,7 +921,8 @@ local function remember(win)
   if views[buf] then
     e.sel = views[buf].sel
   elseif stacks[buf] then
-    e.sel, e.collapsed = stacks[buf].sel, stacks[buf].collapsed
+    local sv = stacks[buf]
+    e.sel, e.collapsed, e.done_folded = sv.sel, sv.collapsed, sv.done_folded
   end
 end
 
@@ -1397,7 +1405,8 @@ M.tasks = M.all
 
 -- Stack: several graphs in one window ----------------------------------
 
-local STACK_HELP = ' j/k step  za/↵ fold  zM/zR all  J/K edge  ↵ detail'
+local STACK_HELP = ' j/k step  z done  za/↵ fold  zM/zR all  J/K edge'
+  .. '  ↵ detail'
   .. '  y/Y mention  o files  ⌫ back  ? keys'
 
 -- The marked tasks, else every open one: waiting first, then running,
@@ -1475,6 +1484,8 @@ local function stack_select(sv, l)
   end
 end
 
+local stack_apply_folds
+
 function draw_stack(sv)
   if not api.nvim_buf_is_valid(sv.buf) then
     return
@@ -1492,6 +1503,7 @@ function draw_stack(sv)
       title_width = M.config.title_width,
       fill_width = fw,
     })
+    it.r = r
     -- The header, with a fold mark; the rule under it is dropped.
     local mk = sv.collapsed[it.key] and '▸ ' or '▾ '
     it.h = #L + 1
@@ -1504,6 +1516,7 @@ function draw_stack(sv)
     it.node_line, it.edges = {}, {}
     if not sv.collapsed[it.key] then
       local off = it.h - r.first + 1
+      it.off = off
       for l = r.first, #r.lines do
         L[off + l] = r.lines[l]
         spans[off + l] = r.spans[l]
@@ -1542,19 +1555,55 @@ function draw_stack(sv)
   vim.bo[sv.buf].modifiable = false
   api.nvim_buf_clear_namespace(sv.buf, ns, 0, -1)
   apply_spans(sv.buf, spans, 0)
-  local l = stack_line(sv, sv.sel)
-  if l then
-    stack_select(sv, l)
+  stack_apply_folds(sv)
+end
+
+-- The nearest row to the selection that no fold hides, downward first.
+local function stack_reveal(sv)
+  local at = stack_line(sv, sv.sel)
+  if not at then
+    return
   end
+  for _, dir in ipairs({ 1, -1 }) do
+    local l = at
+    while l >= 1 and l <= sv.graph_end do
+      if sv.rows[l] and visible(sv, l) then
+        return stack_select(sv, l)
+      end
+      l = l + dir
+    end
+  end
+end
+
+-- Each item's done runs, folded where z turned it on.
+function stack_apply_folds(sv)
+  local ranges = {}
+  for _, it in ipairs(sv.items) do
+    if sv.done_folded[it.key] and it.off then
+      for _, rg in ipairs(done_runs(it.t, it.r, #it.r.lines)) do
+        ranges[#ranges + 1] = { rg[1] + it.off, rg[2] + it.off }
+      end
+    end
+  end
+  set_folds(sv.buf, ranges)
+  stack_reveal(sv)
 end
 
 local function stack_move(sv, dir)
   local l = (stack_line(sv, sv.sel) or 0) + dir
   while l >= 1 and l <= sv.graph_end do
-    if sv.rows[l] then
+    if sv.rows[l] and visible(sv, l) then
       return stack_select(sv, l)
     end
     l = l + dir
+  end
+end
+
+local function stack_done_fold(sv)
+  if sv.sel then
+    local key = sv.sel.key
+    sv.done_folded[key] = not sv.done_folded[key] or nil
+    stack_apply_folds(sv)
   end
 end
 
@@ -1620,15 +1669,21 @@ local function map_stack(sv)
       stack_fold(sv)
     end
   end)
-  k('za', function()
+  -- Without nowait: z alone waits 'timeoutlen' for za / zM / zR, so
+  -- those stay exact; a nowait z would fire first and shadow them.
+  local zo = { buffer = sv.buf, silent = true }
+  vim.keymap.set('n', 'z', function()
+    stack_done_fold(sv)
+  end, zo)
+  vim.keymap.set('n', 'za', function()
     stack_fold(sv)
-  end)
-  k('zM', function()
+  end, zo)
+  vim.keymap.set('n', 'zM', function()
     stack_fold(sv, true, true)
-  end)
-  k('zR', function()
+  end, zo)
+  vim.keymap.set('n', 'zR', function()
     stack_fold(sv, true, false)
-  end)
+  end, zo)
   k('y', on_node(function(v)
     M.mention(v)
   end))
@@ -1663,6 +1718,7 @@ function M.stack(e)
   local sv = {
     buf = buf,
     collapsed = e and e.collapsed or {},
+    done_folded = e and e.done_folded or {},
     sel = e and e.sel,
   }
   stacks[buf] = sv

@@ -128,8 +128,10 @@ cancel`. Then:
   project in one window, or only the marked ones, each as its header
   line and its graph, waiting first, then running, then by last
   activity. `j`/`k` walk the steps of every graph, and the step keys act
-  on the task the step belongs to. `za` / `↵` on a header folds that
-  graph, `zM` / `zR` all of them. Live from every project's log.
+  on the task the step belongs to. `z` folds the done steps of the
+  graph under the cursor, each graph on its own; `za` / `↵` on a header
+  folds that whole graph, `zM` / `zR` all of them. Live from every
+  project's log.
 - Each orch window keeps a history, like a browser: `⌫` / `<C-o>` back
   (to all tasks when there is nothing behind), `⇥` / `<C-i>` forward.
   The winbar shows the trail: `all ▸ routeflow-plugins ▸ Setup sort…`.
@@ -141,7 +143,7 @@ cancel`. Then:
 | `↵` | detail float: kind, status, scope, touches, size, risk, files, from, joins into, outcomes (newest first), plan changes |
 | `y` / `Y` | copy `@orch:<task>/<step>` (`Y`: `@orch:<task>`) to the clipboard and the unnamed register, to paste in the chat |
 | `o` | the step's files into the quickfix list, the first opened in the previous window |
-| `z` | fold / unfold runs of done steps |
+| `z` | fold / unfold runs of done steps (stack: of the graph under the cursor) |
 | `za` / `↵` on a header, `zM` / `zR` | stack: fold one graph, fold / unfold all |
 | `⌫` / `<C-o>` | back; all tasks when there is nothing behind |
 | `⇥` / `<C-i>` | forward |
