@@ -69,6 +69,11 @@ is one short Bash command; `orch` is on PATH (or use the repo's
 
 ## Decisions are the human's
 
+Every time you put options to the human in the chat, they go on a graph
+first, even when no task is open: open one (with its purpose) and add
+the decision as a waiting step. A choice asked only in the chat is lost
+on the next compaction.
+
 When the next step depends on a choice you should not make, put it to
 the human as options and wait:
 
