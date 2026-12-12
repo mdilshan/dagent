@@ -385,7 +385,7 @@ local function draw(v)
     v.r = { lines = {}, rows = {}, node_line = {}, edges = {}, first = 1 }
     lines = {
       ' No orch task in project ' .. v.project .. '.',
-      ' Start one: orch task new "<title>"',
+      ' Start one: orch task new "<title>" --purpose "<goal; in; out>"',
     }
     spans = {}
   else
@@ -518,6 +518,8 @@ function M.detail(v)
     end
   end
   add('project', v.project .. ' · ' .. (log.root_of(v.project) or '?'))
+  add('task', t.id .. ' · ' .. t.title)
+  add('purpose', t.purpose)
   add('step', n.id .. ' · ' .. n.title)
   add('kind', n.kind)
   add('status', n.status .. (n.reason and (' (' .. n.reason .. ')') or ''))
@@ -1259,7 +1261,8 @@ local function draw_portfolio(pv)
     spans[#L] = sp
   end
   if #tasks == 0 then
-    add(' No orch tasks yet. Start one: orch task new "<title>"', 'OrchDim')
+    add(' No orch tasks yet. Start one: orch task new "<title>"'
+      .. ' --purpose "<goal; in; out>"', 'OrchDim')
   end
   pv.body_end = #L
   add(string.rep('─', 60), 'OrchRule')
@@ -1455,6 +1458,9 @@ local function stack_mark(sv)
       ' ' .. it.p .. ' · ' .. (log.root_of(it.p) or 'path not recorded'),
       ' task ' .. it.t.id .. (sv.collapsed[it.key] and ' · folded' or ''),
     }
+    if it.t.purpose then
+      body[#body + 1] = ' ' .. it.t.purpose
+    end
   end
   write_footer(sv.buf, sv.graph_end, body, STACK_HELP)
 end

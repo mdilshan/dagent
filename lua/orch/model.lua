@@ -249,10 +249,16 @@ local handlers = {}
 handlers['task.new'] = function(st, ev, at)
   local t = task_get(st, ev.task, at, ev)
   t.title = ev.title or t.title
+  t.purpose = ev.purpose or t.purpose
   t.created = math.min(t.created, at)
   if ev.session then
     t.session = ev.session
   end
+end
+
+handlers['task.purpose'] = function(st, ev, at)
+  local t = task_get(st, ev.task, at, ev)
+  t.purpose = ev.purpose
 end
 
 handlers['task.done'] = function(st, ev, at)
@@ -822,6 +828,16 @@ function M.counts(t)
     end
   end
   return { total = total, done = done, running = running, waiting = waiting }
+end
+
+-- An orch task still in progress: not marked done, not finished. A task
+-- with no steps yet is open. The Claude task mirror (claude-<sid>) is not
+-- an orch task an agent made, so it is never open here.
+function M.is_open(t)
+  if t.status ~= 'open' or t.id:match('^claude%-') then
+    return false
+  end
+  return #t.order == 0 or M.finished(t) == nil
 end
 
 -- The latest open task by activity, or the latest task of any status.

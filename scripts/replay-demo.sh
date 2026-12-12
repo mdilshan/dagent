@@ -34,7 +34,9 @@ CLAUDE_ENV_FILE=$envf ev SessionStart ', "source": "startup", "model": "claude-o
 rm -f "$envf"
 ev UserPromptSubmit ', "prompt": "Knowledge: one sort pipeline for typed text, answers and imports"'
 
-task=$("$orch" task new "Knowledge: one sort pipeline")
+purpose="One sort pipeline for typed text, answers and imports."
+purpose="$purpose Out: auto-sync and new sources."
+task=$("$orch" task new "Knowledge: one sort pipeline" --purpose "$purpose")
 export ORCH_TASK="$task"
 s() { "$orch" step "$@"; }
 

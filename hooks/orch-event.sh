@@ -5,7 +5,8 @@
 #
 # Writes to stdout only on SessionStart, where Claude Code adds it to the
 # session's context: the agent protocol (AGENTS.md), so no project needs
-# a CLAUDE.md line for it. ORCH_NO_PROTOCOL=1 turns that off. Every other
+# a CLAUDE.md line for it, then the open tasks (orch tasks --open).
+# ORCH_NO_PROTOCOL=1 turns that off. Every other
 # event prints nothing. Always exits 0.
 
 [ -n "$ORCH_DISABLE" ] && exit 0
@@ -137,6 +138,13 @@ then
     echo "Keep its task graph true by following this protocol:"
     echo
     cat "$repo/AGENTS.md"
+    # Which tasks are open, so after a compact or resume the agent can tell
+    # whether new work continues one of them.
+    if command -v nvim >/dev/null 2>&1; then
+      echo
+      "$repo/bin/orch" tasks --open --project "$project" \
+        --session "$(field session_id)" 2>/dev/null
+    fi
   fi
 fi
 exit 0

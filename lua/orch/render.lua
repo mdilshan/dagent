@@ -35,6 +35,15 @@ local function fit(s, w)
   return s .. string.rep(' ', w - width(s))
 end
 
+-- s cut to w display cells with an ellipsis, no padding.
+function M.clip(s, w)
+  s = s:gsub('%s+', ' ')
+  if width(s) <= w then
+    return s
+  end
+  return (fit(s, w):gsub('%s+$', ''))
+end
+
 function M.ago(secs)
   secs = math.max(0, secs or 0)
   if secs < 60 then
@@ -206,6 +215,10 @@ function M.render(task, opts)
       text = text .. t[1]
     end
     push(text, sp)
+    if task.purpose and task.purpose ~= '' then
+      local pl = ' ' .. M.clip(task.purpose, total - 1)
+      push(pl, { { s = 0, e = #pl, g = 'dim' } })
+    end
     push(string.rep('─', total), { { s = 0, e = #string.rep('─', total), g = 'rule' } })
   end
   local first = #lines

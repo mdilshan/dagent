@@ -19,6 +19,7 @@ local BOOL = {
   global = true,
   nvim = true,
   reopen = true,
+  open = true,
 }
 
 local function parse(argv)
@@ -52,6 +53,9 @@ local function out(s)
   io.stdout:write(s, '\n')
 end
 
+local PURPOSE_USAGE = 'usage: orch task new "<title>" --purpose "<1-2'
+  .. ' sentences: the goal, what is in scope, what is out>"'
+
 local function fail(msg)
   error(msg, 0)
 end
@@ -73,7 +77,9 @@ local function load(project)
   return model.fold(project, evs)
 end
 
-local function task_of(st, opt, query)
+-- strict: with no task named and more than one open task in this session,
+-- fail rather than pick the latest; a step would land in the wrong graph.
+local function task_of(st, opt, query, strict)
   local q = query or opt.task or os.getenv('ORCH_TASK')
   if q and q ~= '' then
     local t = model.find_task(st, q)
@@ -82,10 +88,32 @@ local function task_of(st, opt, query)
     end
     return t
   end
-  local t = model.current(st, { session = session_of(opt) })
+  local sid = session_of(opt)
+  if strict and sid then
+    local mine = {}
+    for _, id in ipairs(st.task_order) do
+      local t = st.tasks[id]
+      if t.session == sid and model.is_open(t) then
+        mine[#mine + 1] = t
+      end
+    end
+    if #mine > 1 then
+      local L = {}
+      for _, t in ipairs(mine) do
+        L[#L + 1] = '  ' .. t.id .. ' "' .. t.title .. '"'
+      end
+      fail('this session has ' .. #mine .. ' open tasks; pass --task <id>:\n'
+        .. table.concat(L, '\n'))
+    end
+    if #mine == 1 then
+      return mine[1]
+    end
+  end
+  local t = model.current(st, { session = sid })
     or model.current(st)
   if not t then
-    fail('no task in project ' .. st.project .. '; run: orch task new "<title>"')
+    fail('no task in project ' .. st.project .. '; '
+      .. PURPOSE_USAGE)
   end
   return t
 end
@@ -147,10 +175,21 @@ function cmd.task(pos, opt)
   local sub = pos[2]
   local project = project_of(opt)
   if sub == 'new' then
-    local title = pos[3] or fail('usage: orch task new "<title>"')
+    local title = pos[3]
+    if not title or not opt.purpose or not opt.purpose:find('%S') then
+      fail(PURPOSE_USAGE)
+    end
     local id = opt.id or log.new_id('t')
-    append(project, { t = 'task.new', task = id, title = title }, opt)
+    append(project, { t = 'task.new', task = id, title = title,
+      purpose = opt.purpose }, opt)
     out(id)
+  elseif sub == 'purpose' then
+    local text = pos[4]
+    if not pos[3] or not text or not text:find('%S') then
+      fail('usage: orch task purpose <id> "<goal; in scope; out of scope>"')
+    end
+    local t = task_of(load(project), opt, pos[3])
+    append(project, { t = 'task.purpose', task = t.id, purpose = text }, opt)
   elseif sub == 'done' or sub == 'reopen' then
     local st = load(project)
     local t = task_of(st, opt, pos[3])
@@ -158,7 +197,7 @@ function cmd.task(pos, opt)
   elseif sub == 'list' or sub == nil then
     return cmd.tasks(pos, opt)
   else
-    fail('usage: orch task new|list|done|reopen')
+    fail('usage: orch task new|purpose|list|done|reopen')
   end
 end
 
@@ -193,7 +232,80 @@ local function color_on(opt)
   return uv.guess_handle(1) == 'tty'
 end
 
+local OPEN_MAX = 10
+
+local function steps_in(t, status)
+  local L = {}
+  for _, id in ipairs(t.order) do
+    if t.nodes[id].status == status then
+      L[#L + 1] = id .. ' "' .. t.nodes[id].title .. '"'
+    end
+  end
+  return table.concat(L, ', ')
+end
+
+-- Every open task, in any project, bound to the session or in the
+-- project; most recent first. Printed at SessionStart after the protocol.
+function M.open_block(project, sid)
+  local found = {}
+  for _, p in ipairs(log.projects()) do
+    local st = load(p)
+    for _, id in ipairs(st.task_order) do
+      local t = st.tasks[id]
+      local mine = sid ~= nil and t.session == sid
+      if model.is_open(t) and (mine or p == project) then
+        found[#found + 1] = { p = p, t = t, mine = mine }
+      end
+    end
+  end
+  table.sort(found, function(a, b)
+    return a.t.updated > b.t.updated
+  end)
+  local L = { 'Open orch tasks:' }
+  local now = os.time()
+  for i, f in ipairs(found) do
+    if i > OPEN_MAX then
+      L[#L + 1] = '  … ' .. (#found - OPEN_MAX) .. ' more'
+      break
+    end
+    local t, c = f.t, model.counts(f.t)
+    local parts = {
+      string.format('  %s %s "%s" %d/%d', t.id, f.p, t.title, c.done,
+        c.total),
+    }
+    local run, wait = steps_in(t, 'running'), steps_in(t, 'waiting')
+    local act = {}
+    if run ~= '' then
+      act[#act + 1] = 'running: ' .. run
+    end
+    if wait ~= '' then
+      act[#act + 1] = 'waiting on you: ' .. wait
+    end
+    if #act > 0 then
+      parts[#parts + 1] = table.concat(act, ' | ')
+    end
+    parts[#parts + 1] = 'last activity ' .. render.ago(now - t.updated)
+      .. ' ago' .. (f.mine and ' (this session)' or '')
+    L[#L + 1] = table.concat(parts, ' · ')
+    if t.purpose and t.purpose ~= '' then
+      L[#L + 1] = '      ' .. render.clip(t.purpose, 160)
+    end
+  end
+  if #found == 0 then
+    L[#L + 1] = '  none'
+  end
+  L[#L + 1] = 'Judge each new request against these purposes: it fits one'
+    .. ' → --task <id>; none → orch task new … --purpose; a side request'
+    .. ' (server, lookup) → no task.'
+  return L
+end
+
 function cmd.tasks(_, opt)
+  if opt.open then
+    local p = opt.project or log.project_for(opt.cwd)
+    out(table.concat(M.open_block(p, session_of(opt)), '\n'))
+    return
+  end
   local projects = opt.project and { opt.project } or log.projects()
   local color = color_on(opt)
   out(string.format('%-16s %-10s %-30s %s', 'PROJECT', 'ID', 'TASK', 'STRIP'))
@@ -250,7 +362,7 @@ function cmd.step(pos, opt)
   local sub = pos[2]
   local project = project_of(opt)
   local st = load(project)
-  local t = task_of(st, opt)
+  local t = task_of(st, opt, nil, true)
   if sub == 'add' then
     local id = pos[3]
     local title = pos[4]
@@ -342,7 +454,7 @@ end
 function cmd.option(pos, opt)
   local project = project_of(opt)
   local st = load(project)
-  local t = task_of(st, opt)
+  local t = task_of(st, opt, nil, true)
   local did = pos[2]
   local title = pos[3]
   if not did or not title then
@@ -374,7 +486,7 @@ end
 function cmd.decide(pos, opt)
   local project = project_of(opt)
   local st = load(project)
-  local t = task_of(st, opt)
+  local t = task_of(st, opt, nil, true)
   local did, oid = pos[2], pos[3]
   if opt.reopen then
     if not did or oid or not opt.reason then
@@ -422,7 +534,7 @@ function cmd.outcome(pos, opt)
     fail('kind must be changed or decided')
   end
   local project = project_of(opt)
-  local t = task_of(load(project), opt)
+  local t = task_of(load(project), opt, nil, true)
   step_of(t, step)
   local oid = log.new_id('o')
   append(project, {
@@ -711,6 +823,9 @@ local function ctx_task(project, t)
       t.id, t.id, t.title, project, t.status, c.done, c.total,
       fin and (', finished ' .. render.date(fin.at)) or ''),
   }
+  if t.purpose and t.purpose ~= '' then
+    L[#L + 1] = '  purpose: ' .. t.purpose
+  end
   local r = render.render(t, { header = false })
   for _, l in ipairs(render.ansi(r, false)) do
     L[#L + 1] = '  ' .. l
@@ -836,8 +951,11 @@ end
 local HELP = [[
 orch: a live task graph for agent work (log: $ORCH_HOME or ~/.local/state/orch)
 
-  orch task new "<title>" [--project P] [--id ID]   prints the task id
+  orch task new "<title>" --purpose "<goal; in; out>" [--project P] [--id ID]
+        prints the task id; the purpose is required
+  orch task purpose <id> "<text>"                   set or change it
   orch task list [--all] | orch tasks               tasks across projects
+  orch tasks --open        open tasks of this session and project, latest first
   orch task done|reopen [task]
   orch step add <id> "<title>" --kind PLAN|DOCS|CHANGE|EXTEND|NEW|TEST
         [--scope ".."] [--touches ".."] [--size S] [--risk "low: why"]
@@ -862,7 +980,8 @@ orch: a live task graph for agent work (log: $ORCH_HOME or ~/.local/state/orch)
   orch doctor                                       checks each part
 
 Common: --project P (default: $ORCH_PROJECT, else the git root's name),
---task T (default: $ORCH_TASK, else the latest open task),
+--task T (default: $ORCH_TASK, else the latest open task; step, option,
+decide and outcome refuse to guess when the session has several open),
 --session S (default: $ORCH_SESSION).]]
 
 function M.main(argv)

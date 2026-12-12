@@ -7,14 +7,21 @@ is one short Bash command; `orch` is on PATH (or use the repo's
 
 ## Before work
 
-1. Create the task:
+1. Create the task, with its purpose (required): the goal in 1-2
+   sentences, written as scope in and scope out.
 
    ```sh
-   orch task new "Knowledge: one sort pipeline"   # prints its id
+   orch task new "Knowledge: one sort pipeline" \
+     --purpose "One sort for typed text, answers and imports. Out: auto-sync."
    ```
+
+   It prints the id. `orch task purpose <id> "<text>"` changes it.
 
    Later calls go to the latest open task of your session, so you need
    not repeat the id. With several tasks open, pass `--task <id>`.
+
+   Work continuing an open task (listed at start; `orch tasks --open`) uses
+   its `--task <id>`. Side requests (start a server, a lookup) get no task.
 
 2. Add every step you plan, in order, with what it is and what it risks:
 
