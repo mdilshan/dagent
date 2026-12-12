@@ -1,0 +1,70 @@
+== task fin ==
+ 1 ✓         node a
+ 2 ├─┬─╮     fork
+ 3 ✓ │ │     node b
+ 4 ├─┼─┼─╮   fork
+ 5 │ ✗ │ │   node x
+ 6 │   ✓ │   node d
+ 7 │   ├┄┼┄╮ fork
+ 8 !   │ │ ┆ node f
+ 9     │ ✓ ┆ node c
+10     ○ │ ┆ node o1
+11     │ │ ✗ node o2
+12     ✓ │   node late
+13     ├─╯   join
+14     ◆     end
+
+a -> b [edge] 2:1
+a -> x [edge] 2:1 2:2 2:3 3:3 4:3
+a -> d [edge] 2:1 2:2 2:4 2:5 3:5 4:5 5:5
+b -> f [found] 4:1 5:1 6:1 7:1
+b -> c [edge] 4:1 4:2 4:4 4:6 4:7 5:7 6:7 7:7 8:7
+d -> o1 [edge] 7:5 8:5 9:5
+d -> o2 [option] 7:5 7:6 7:8 7:9 8:9 9:9 10:9
+c -> ◆end [end] 10:7 11:7 12:7 13:5 13:6 13:7
+o1 -> late [edge] 11:5
+late -> ◆end [end] 13:5
+
+fixture ▸ Finished: end node joins the live leaves          5/6
+───────────────────────────────────────────────────────────────
+ ✓           a read the code                PLAN
+ ├─┬─╮       fork · in parallel
+ ✓ │ │       b side work                    CHG
+ ├─┼─┼─╮     fork · in parallel
+ │ ✗ │ │     auto-sync                      EXT    dropped
+ │   ✓ │     d your call                    PLAN
+ │   ├┄┼┄╮   1 of 2 chosen
+ !   │ │ ┆   Found: price list bug          CHG    parked · ends here
+     │ ✓ ┆   c prove it                     TEST
+     ○ │ ┆   option one ★                   opt    chosen
+     │ │ ✗   option two                     opt    not chosen
+     ✓ │     late build it                  NEW
+     ├─╯     join
+     ◆       end · done 12-12 15:40 · 5 steps · 1d 3h
+
+== task open ==
+ 1 ✓         node a
+ 2 ├─╮       fork
+ 3 ✓ │       node b
+ 4 │ ?       node d
+ 5 │ ├┄╮     fork
+ 6 ! ┆ ┆     node f
+ 7   ○ ┆     node o1 (pending)
+ 8     ○     node o2 (pending)
+
+a -> b [edge] 2:1
+a -> d [edge] 2:1 2:2 2:3 3:3
+b -> f [found] 4:1 5:1
+d -> o1 [option] 5:3 6:3
+d -> o2 [option] 5:3 5:4 5:5 6:5 7:5
+
+fixture ▸ Unfinished: no end node                       2/3  !1
+───────────────────────────────────────────────────────────
+ ✓       a read the code                PLAN
+ ├─╮     fork · in parallel
+ ✓ │     b side work                    CHG
+ │ ?     d your call                    PLAN    WAITING
+ │ ├┄╮   2 possible paths
+ ! ┆ ┆   Found: price list bug          CHG    parked · ends here
+   ○ ┆   option one                     opt
+     ○   option two                     opt

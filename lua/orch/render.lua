@@ -47,6 +47,31 @@ function M.ago(secs)
   return math.floor(secs / 86400) .. 'd'
 end
 
+-- A duration in its two largest units: 1d 3h, 2h 5m, 7m, 40s.
+function M.span(secs)
+  secs = math.max(0, math.floor(secs or 0))
+  local d, h = math.floor(secs / 86400), math.floor(secs % 86400 / 3600)
+  local m = math.floor(secs % 3600 / 60)
+  if d > 0 then
+    return d .. 'd' .. (h > 0 and (' ' .. h .. 'h') or '')
+  elseif h > 0 then
+    return h .. 'h' .. (m > 0 and (' ' .. m .. 'm') or '')
+  elseif m > 0 then
+    return m .. 'm'
+  end
+  return secs .. 's'
+end
+
+function M.date(at)
+  return os.date('%m-%d %H:%M', at)
+end
+
+-- The end node's text: end · done 12-12 14:20 · 12 steps · 1d 3h
+function M.end_label(fin)
+  return 'end · done ' .. M.date(fin.at) .. ' · ' .. fin.steps
+    .. (fin.steps == 1 and ' step' or ' steps') .. ' · ' .. M.span(fin.took)
+end
+
 function M.label(n)
   if n.origin == 'found' then
     return 'Found: ' .. n.title
@@ -124,6 +149,7 @@ local EDGE_GROUP = {
   option = 'edge_option',
   found = 'edge_found',
   added = 'edge_added',
+  ['end'] = 'edge',
 }
 
 function M.render(task, opts)
@@ -192,7 +218,9 @@ function M.render(task, opts)
     for ci, c in ipairs(row.cells) do
       offs[ci] = #text
       local g
-      if row.kind == 'node' and ci == 2 * row.col - 1 then
+      if row.kind == 'end' and ci == 2 * row.col - 1 then
+        g = 'end'
+      elseif row.kind == 'node' and ci == 2 * row.col - 1 then
         g = lay.pending[row.node] and 'pending'
           or (lay.reversed[row.node] and 'reversed')
           or task.nodes[row.node].status
@@ -245,6 +273,10 @@ function M.render(task, opts)
       end
       sp[#sp + 1] = { s = #text, e = #text + #lab,
         g = row.options and row.undecided and 'option' or 'dim' }
+      text = text .. lab
+    elseif row.kind == 'end' then
+      local lab = M.end_label(row.finish)
+      sp[#sp + 1] = { s = #text, e = #text + #lab, g = 'end' }
       text = text .. lab
     elseif row.kind == 'join' then
       local lab = 'join'
@@ -394,6 +426,7 @@ M.ANSI = {
   pending = '2;90',
   reversed = '2;90',
   reverted = '2;9;90',
+  ['end'] = '1;32',
 }
 
 function M.ansi(r, color)

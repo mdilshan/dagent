@@ -9,6 +9,13 @@ once you decide, the chosen path turns solid and the others are struck.
 Going back keeps the history: a reopened decision's old choice and the
 steps only it led to stay drawn, dimmed and marked `↺` with the reason,
 and a step whose work was backed out is `↺` reverted.
+Once a task is finished (marked done, or every step done, dropped or
+reverted and every decision decided), its live leaves (the end of the
+chosen path and every done step with nothing after it) join into one
+last row, `◆ end · done 12-12 14:20 · 12 steps · 1d 3h`. A parked found
+step still ends where it is: a known leftover, left in view. The task
+list shows `◆` at the end of a finished task's strip, and `orch ctx`
+says `finished <time>`.
 The graph is read-only: you talk to the agent in the chat, and `y` on a
 node copies a token (`@orch:<task>/<step>`) that brings the node's
 context into the chat with it.
@@ -147,8 +154,9 @@ cancel`. Then:
 The graph is read-only. To talk about a step, press `y` on it and paste
 the token in the chat (see Mentioning a node).
 
-Highlight groups (`OrchDone`, `OrchRunning`, `OrchWaiting`, `OrchEdge`,
-`OrchSelEdge`, …) link to diagnostic and standard groups by default.
+Highlight groups (`OrchDone`, `OrchRunning`, `OrchWaiting`, `OrchEnd`,
+`OrchEdge`, `OrchSelEdge`, …) link to diagnostic and standard groups by
+default.
 
 ### Terminal
 
@@ -204,7 +212,8 @@ One JSON object per line. Common fields: `v` (1), `t` (type), `at`
 Statuses: planned, running, done, waiting (on you), dropped, found,
 added, option, reversed (an option chosen, then reopened), reverted (a
 step whose work was backed out, `step.status` with a reason). Glyphs:
-`✓ ◉ ○ ? ✗ ! +`, and `↺` for reversed and reverted.
+`✓ ◉ ○ ? ✗ ! +`, `↺` for reversed and reverted, and `◆` for the end of
+a finished task (drawn, never stored).
 Unknown types and fields are ignored, so old logs keep
 loading as the format grows. A later web view or portfolio board can
 read the same files; `orch json` shows the shape a client gets.

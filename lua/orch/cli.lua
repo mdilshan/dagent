@@ -179,6 +179,7 @@ local STRIP_ANSI = {
   found = '33',
   added = '34',
   reverted = '90',
+  ['end'] = '32',
 }
 
 local function color_on(opt)
@@ -211,6 +212,10 @@ function cmd.tasks(_, opt)
             end
             strip[#strip + 1] = g
           end
+        end
+        if model.finished(t) then
+          strip[#strip + 1] = color
+            and ('\27[' .. STRIP_ANSI['end'] .. 'm◆\27[0m') or '◆'
         end
         local title = t.title
         if vim.api.nvim_strwidth(title) > 30 then
@@ -700,9 +705,11 @@ end
 
 local function ctx_task(project, t)
   local c = model.counts(t)
+  local fin = model.finished(t)
   local L = {
-    string.format('@orch:%s: task %s "%s" (project %s, %s, %d/%d done)',
-      t.id, t.id, t.title, project, t.status, c.done, c.total),
+    string.format('@orch:%s: task %s "%s" (project %s, %s, %d/%d done%s)',
+      t.id, t.id, t.title, project, t.status, c.done, c.total,
+      fin and (', finished ' .. render.date(fin.at)) or ''),
   }
   local r = render.render(t, { header = false })
   for _, l in ipairs(render.ansi(r, false)) do

@@ -1,0 +1,20 @@
+{"v": 1, "at": 1796990400, "t": "task.new", "task": "fin", "title": "Finished: end node joins the live leaves"}
+{"v": 1, "at": 1796990460, "t": "step.add", "task": "fin", "id": "a", "title": "read the code", "kind": "PLAN", "status": "done"}
+{"v": 1, "at": 1796990520, "t": "step.add", "task": "fin", "id": "b", "title": "side work", "kind": "CHANGE", "after": ["a"]}
+{"v": 1, "at": 1796990580, "t": "step.add", "task": "fin", "id": "d", "title": "your call", "kind": "PLAN", "after": ["a"], "status": "waiting"}
+{"v": 1, "at": 1796990640, "t": "step.add", "task": "fin", "id": "o1", "title": "option one", "kind": "PLAN", "after": ["d"], "status": "option", "recommended": true}
+{"v": 1, "at": 1796990700, "t": "step.add", "task": "fin", "id": "o2", "title": "option two", "kind": "PLAN", "after": ["d"], "status": "option"}
+{"v": 1, "at": 1796990760, "t": "step.add", "task": "fin", "id": "x", "title": "auto-sync", "kind": "EXTEND", "after": ["a"], "status": "dropped"}
+{"v": 1, "at": 1796990820, "t": "decide", "task": "fin", "id": "d", "option": "o1"}
+{"v": 1, "at": 1796990880, "t": "step.add", "task": "fin", "id": "late", "title": "build it", "kind": "NEW", "after": ["o1"]}
+{"v": 1, "at": 1796990940, "t": "step.add", "task": "fin", "id": "f", "title": "price list bug", "kind": "CHANGE", "after": ["b"], "status": "found"}
+{"v": 1, "at": 1797000000, "t": "step.status", "task": "fin", "id": "b", "status": "done"}
+{"v": 1, "at": 1797000060, "t": "step.add", "task": "fin", "id": "c", "title": "prove it", "kind": "TEST", "after": ["b"], "status": "done"}
+{"v": 1, "at": 1797090000, "t": "step.status", "task": "fin", "id": "late", "status": "done"}
+{"v": 1, "at": 1796990400, "t": "task.new", "task": "open", "title": "Unfinished: no end node"}
+{"v": 1, "at": 1796990460, "t": "step.add", "task": "open", "id": "a", "title": "read the code", "kind": "PLAN", "status": "done"}
+{"v": 1, "at": 1796990520, "t": "step.add", "task": "open", "id": "b", "title": "side work", "kind": "CHANGE", "after": ["a"], "status": "done"}
+{"v": 1, "at": 1796990580, "t": "step.add", "task": "open", "id": "d", "title": "your call", "kind": "PLAN", "after": ["a"], "status": "waiting"}
+{"v": 1, "at": 1796990640, "t": "step.add", "task": "open", "id": "o1", "title": "option one", "kind": "PLAN", "after": ["d"], "status": "option"}
+{"v": 1, "at": 1796990700, "t": "step.add", "task": "open", "id": "o2", "title": "option two", "kind": "PLAN", "after": ["d"], "status": "option"}
+{"v": 1, "at": 1796990760, "t": "step.add", "task": "open", "id": "f", "title": "price list bug", "kind": "CHANGE", "after": ["b"], "status": "found"}

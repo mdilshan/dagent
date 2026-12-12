@@ -8,7 +8,12 @@
 --
 -- Output rows hold `cells` (one display cell each) and, for every cell,
 -- the edges it draws, so a client can highlight one node's edges.
+local model = require('orch.model')
+
 local M = {}
+
+-- The id of the end node a finished task's live leaves join into.
+M.END = '◆end'
 
 local unpack = unpack or table.unpack
 
@@ -103,6 +108,9 @@ local function off_path(n, gone)
 end
 
 local function edge_style(nodes, from, to, gone)
+  if to == M.END then
+    return 'end'
+  end
   local f, t = nodes[from], nodes[to]
   if off_path(f, gone) or off_path(t, gone) then
     return 'option'
@@ -205,6 +213,7 @@ function M.layout(task)
   local edges = {}
   local edge_of = {}
   local width = 0
+  local fin = model.finished(task)
 
   local function get_edge(from, to)
     local key = from .. '\0' .. to
@@ -279,8 +288,9 @@ function M.layout(task)
   end
 
   local prev_kind, prev_id
-  for _, id in ipairs(order(task)) do
-    local n = nodes[id]
+  -- Closes the lanes that reach id (a join row when several do) and
+  -- returns its column.
+  local function arrive(id)
     local incoming = {}
     for i, e in ipairs(lanes) do
       if e and e.to == id then
@@ -367,7 +377,7 @@ function M.layout(task)
         row.edges_in[#row.edges_in + 1] = lanes[i]
       end
       row.target = id
-      row.options = true
+      row.options = id ~= M.END
       for _, e in ipairs(row.edges_in) do
         if nodes[e.from].origin ~= 'option' then
           row.options = false
@@ -379,6 +389,12 @@ function M.layout(task)
       end
       trim()
     end
+    return col
+  end
+
+  for _, id in ipairs(order(task)) do
+    local n = nodes[id]
+    local col = arrive(id)
 
     -- Node row.
     local row = new_row('node', math.max(#lanes, col))
@@ -409,6 +425,9 @@ function M.layout(task)
       end
       return at[a] < at[b]
     end)
+    if fin and fin.leaves[id] then
+      kids = { M.END }
+    end
     if #kids == 1 then
       lanes[col] = get_edge(id, kids[1])
     elseif #kids > 1 then
@@ -499,6 +518,18 @@ function M.layout(task)
     end
   end
 
+  local end_row
+  if fin then
+    local col = arrive(M.END)
+    local row = new_row('end', math.max(#lanes, col))
+    put(row, 2 * col - 1, '◆')
+    draw_verticals(row, { [col] = true })
+    finish(row)
+    row.col = col
+    row.finish = fin
+    end_row = #rows
+  end
+
   -- Deterministic edge cell order for clients and golden files.
   for _, e in ipairs(edges) do
     table.sort(e.cells, function(a, b)
@@ -513,6 +544,7 @@ function M.layout(task)
     node_row = placed,
     pending = pending,
     reversed = gone,
+    end_row = end_row,
   }
 end
 

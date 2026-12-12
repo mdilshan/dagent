@@ -256,11 +256,15 @@ handlers['task.new'] = function(st, ev, at)
 end
 
 handlers['task.done'] = function(st, ev, at)
-  task_get(st, ev.task, at, ev).status = 'done'
+  local t = task_get(st, ev.task, at, ev)
+  t.status = 'done'
+  t.done_at = at
 end
 
 handlers['task.reopen'] = function(st, ev, at)
-  task_get(st, ev.task, at, ev).status = 'open'
+  local t = task_get(st, ev.task, at, ev)
+  t.status = 'open'
+  t.done_at = nil
 end
 
 handlers['step.add'] = function(st, ev, at)
@@ -724,6 +728,90 @@ function M.counts(t)
     end
   end
   return { total = total, done = done, running = running, waiting = waiting }
+end
+
+-- Steps nothing will run: dropped, reversed, and those only they lead to.
+local function dead(t)
+  local out = {}
+  for _, id in ipairs(t.order) do
+    local s = t.nodes[id].status
+    if s == 'dropped' or s == 'reversed' then
+      out[id] = true
+    end
+  end
+  local grew = next(out) ~= nil
+  while grew do
+    grew = false
+    for _, id in ipairs(t.order) do
+      local n = t.nodes[id]
+      if not out[id] and #n.parents > 0 then
+        local all = true
+        for _, p in ipairs(n.parents) do
+          if t.nodes[p] and not out[p] then
+            all = false
+            break
+          end
+        end
+        if all then
+          out[id] = true
+          grew = true
+        end
+      end
+    end
+  end
+  return out
+end
+
+local function settled(n)
+  local s = n.status
+  if s == 'done' or s == 'found' or s == 'reverted' then
+    return true
+  end
+  return s == 'planned' and n.origin == 'option' and n.chosen == true
+end
+
+-- Whether the task is finished: marked done, or every live step done and
+-- every decision decided (parked found steps are known leftovers). Nil if
+-- not; else when, the steps done, how long it took, and the live leaves
+-- the end node joins.
+function M.finished(t)
+  local gone = dead(t)
+  if t.status ~= 'done' then
+    for _, id in ipairs(t.order) do
+      if not gone[id] and not settled(t.nodes[id]) then
+        return nil
+      end
+    end
+  end
+  local at, steps, leaves = t.done_at or 0, 0, {}
+  for _, id in ipairs(t.order) do
+    local n = t.nodes[id]
+    if not t.done_at then
+      at = math.max(at, n.updated or 0)
+    end
+    if n.status == 'done' and n.origin ~= 'option' then
+      steps = steps + 1
+    end
+    local kids = 0
+    for _, c in ipairs(n.children) do
+      if t.nodes[c] then
+        kids = kids + 1
+      end
+    end
+    if kids == 0 and not gone[id] and (n.status == 'done'
+      or (n.origin == 'option' and n.chosen)) then
+      leaves[id] = true
+    end
+  end
+  if at == 0 then
+    at = t.updated
+  end
+  return {
+    at = at,
+    steps = steps,
+    took = math.max(0, at - (t.created or at)),
+    leaves = leaves,
+  }
 end
 
 -- The latest open task by activity, or the latest task of any status.

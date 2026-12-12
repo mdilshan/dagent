@@ -8,6 +8,11 @@ local log = require('orch.log')
 local model = require('orch.model')
 local render = require('orch.render')
 
+-- End node dates in UTC, so the golden files do not depend on the zone.
+render.date = function(at)
+  return os.date('!%m-%d %H:%M', at)
+end
+
 local update = os.getenv('UPDATE') == '1'
 local failed, passed = 0, 0
 

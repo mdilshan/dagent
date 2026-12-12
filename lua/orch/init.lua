@@ -43,6 +43,7 @@ local HL = {
   OrchSelNeighbor = 'Visual',
   OrchPending = 'Comment',
   OrchReversed = 'Comment',
+  OrchEnd = 'DiagnosticOk',
 }
 
 local function hl_name(g)
@@ -693,6 +694,8 @@ local LEGEND = {
   '  !  found on the way           +  added mid-task',
   '  ↺  went back: a reversed choice, or a step whose work was reverted',
   '     (drawn dimmed with the reason; the path stays to show we were there)',
+  '  ◆  end: the task is finished; its last steps join here',
+  '     (a parked ! found step still ends where it is: a known leftover)',
   '  The graph is read-only: talk about a step in the chat (y, then paste).',
   '',
   ' Lines',
@@ -1238,6 +1241,11 @@ local function draw_portfolio(pv)
         sp[#sp + 1] = { s = #line, e = #line + #GLYPH[st], g = GLYPH_HL[st] }
         line = line .. GLYPH[st]
       end
+    end
+    if model.finished(t) then
+      sp[#sp + 1] = { s = #line, e = #line + #'◆', g = 'OrchEnd' }
+      line = line .. '◆'
+      shown = shown + 1
     end
     line = line .. string.rep(' ', math.max(1, STRIP_MAX + 2 - shown))
       .. c.done .. '/' .. c.total
