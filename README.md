@@ -214,6 +214,10 @@ added, option, reversed (an option chosen, then reopened), reverted (a
 step whose work was backed out, `step.status` with a reason). Glyphs:
 `✓ ◉ ○ ? ✗ ! +`, `↺` for reversed and reverted, and `◆` for the end of
 a finished task (drawn, never stored).
+Counts (done/total, in the header, the task lists, tmux and lualine): a
+chosen option counts as done; dropped, not-chosen, reversed and reverted
+steps, the steps only they lead to, undecided options and found steps
+(leftovers) are left out, so a finished task reads N/N.
 Unknown types and fields are ignored, so old logs keep
 loading as the format grows. A later web view or portfolio board can
 read the same files; `orch json` shows the shape a client gets.

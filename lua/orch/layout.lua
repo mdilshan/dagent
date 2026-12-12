@@ -312,7 +312,7 @@ function M.layout(task)
       col = incoming[1]
       local active = 0
       for _, e in ipairs(lanes) do
-        if e then
+        if e and e.to ~= M.END then
           active = active + 1
         end
       end

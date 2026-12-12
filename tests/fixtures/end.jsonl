@@ -11,6 +11,7 @@
 {"v": 1, "at": 1797000000, "t": "step.status", "task": "fin", "id": "b", "status": "done"}
 {"v": 1, "at": 1797000060, "t": "step.add", "task": "fin", "id": "c", "title": "prove it", "kind": "TEST", "after": ["b"], "status": "done"}
 {"v": 1, "at": 1797090000, "t": "step.status", "task": "fin", "id": "late", "status": "done"}
+{"v": 1, "at": 1797090060, "t": "step.add", "task": "fin", "id": "wrap", "title": "report", "kind": "DOCS", "after": ["late"], "status": "done"}
 {"v": 1, "at": 1796990400, "t": "task.new", "task": "open", "title": "Unfinished: no end node"}
 {"v": 1, "at": 1796990460, "t": "step.add", "task": "open", "id": "a", "title": "read the code", "kind": "PLAN", "status": "done"}
 {"v": 1, "at": 1796990520, "t": "step.add", "task": "open", "id": "b", "title": "side work", "kind": "CHANGE", "after": ["a"], "status": "done"}

@@ -204,7 +204,7 @@ function cmd.tasks(_, opt)
       if opt.all or t.status == 'open' then
         local strip = {}
         for _, nid in ipairs(t.order) do
-          local s = t.nodes[nid].status
+          local s = model.shown_status(t.nodes[nid])
           local g = STRIP[s]
           if g then
             if color then

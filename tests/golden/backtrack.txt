@@ -61,7 +61,7 @@ oB -> b1 [edge] 8:3 8:4 8:6 8:7 9:7
 a1 -> fin [option] 10:5 11:1 11:2 11:4 11:5
 b1 -> fin [edge] 11:1 11:2 11:4 11:6 11:7
 
-fixture ▸ Reopened, then the other path chosen            2/5  ◉1
+fixture ▸ Reopened, then the other path chosen            3/5  ◉1
 ─────────────────────────────────────────────────────────────
  ✓         a read the code                PLAN
  │
@@ -99,7 +99,7 @@ oB -> fin [option] 8:3 9:3 10:1 10:2 10:3
 oC -> fin [option] 9:5 10:1 10:2 10:4 10:5
 a1 -> fin [edge] 10:1 10:2 10:4 10:6 10:7
 
-fixture ▸ Reopened, option added, first option chosen again  2/5  ◉1
+fixture ▸ Reopened, option added, first option chosen again  3/5  ◉1
 ─────────────────────────────────────────────────────────────
  ✓         a read the code                PLAN
  │

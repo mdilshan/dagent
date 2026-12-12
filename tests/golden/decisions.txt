@@ -56,7 +56,7 @@ o1 -> late [edge] 7:3 8:3
 o2 -> late [option] 8:3 8:4 8:5
 late -> fin [edge] 10:1 10:2 10:3
 
-fixture ▸ Decision made: chosen path solid              2/6
+fixture ▸ Decision made: chosen path solid              3/6
 ───────────────────────────────────────────────────────────
  ✓       a read the code                PLAN
  ├─╮     fork · in parallel

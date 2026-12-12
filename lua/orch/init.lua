@@ -1231,7 +1231,7 @@ local function draw_portfolio(pv)
     local sp = {}
     local shown = 0
     for _, nid in ipairs(t.order) do
-      local st = t.nodes[nid].status
+      local st = model.shown_status(t.nodes[nid])
       if GLYPH[st] then
         shown = shown + 1
         if shown > STRIP_MAX then

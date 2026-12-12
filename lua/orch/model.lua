@@ -705,31 +705,6 @@ function M.fold(project, events, st)
   return st
 end
 
-function M.counts(t)
-  local total, done, running, waiting = 0, 0, 0, 0
-  for _, id in ipairs(t.order) do
-    local s = t.nodes[id].status
-    if
-      s ~= 'dropped'
-      and s ~= 'option'
-      and s ~= 'found'
-      and s ~= 'reversed'
-      and s ~= 'reverted'
-    then
-      total = total + 1
-      if s == 'done' then
-        done = done + 1
-      end
-    end
-    if s == 'running' then
-      running = running + 1
-    elseif s == 'waiting' then
-      waiting = waiting + 1
-    end
-  end
-  return { total = total, done = done, running = running, waiting = waiting }
-end
-
 -- Steps nothing will run: dropped, reversed, and those only they lead to.
 local function dead(t)
   local out = {}
@@ -767,7 +742,7 @@ local function settled(n)
   if s == 'done' or s == 'found' or s == 'reverted' then
     return true
   end
-  return s == 'planned' and n.origin == 'option' and n.chosen == true
+  return M.chosen(n)
 end
 
 -- Whether the task is finished: marked done, or every live step done and
@@ -783,14 +758,11 @@ function M.finished(t)
       end
     end
   end
-  local at, steps, leaves = t.done_at or 0, 0, {}
+  local at, leaves = t.done_at or 0, {}
   for _, id in ipairs(t.order) do
     local n = t.nodes[id]
     if not t.done_at then
       at = math.max(at, n.updated or 0)
-    end
-    if n.status == 'done' and n.origin ~= 'option' then
-      steps = steps + 1
     end
     local kids = 0
     for _, c in ipairs(n.children) do
@@ -808,10 +780,48 @@ function M.finished(t)
   end
   return {
     at = at,
-    steps = steps,
+    steps = M.counts(t).done,
     took = math.max(0, at - (t.created or at)),
     leaves = leaves,
   }
+end
+
+-- A chosen option is done: choosing it was its work.
+function M.chosen(n)
+  return n.origin == 'option' and n.chosen == true and n.status == 'planned'
+end
+
+-- The status a strip or a count shows: a chosen option reads as done.
+function M.shown_status(n)
+  return M.chosen(n) and 'done' or n.status
+end
+
+-- Steps left out of the total: dropped, not chosen, reversed and what only
+-- they lead to, reverted, undecided options, and found steps (leftovers;
+-- a found step marked done counts).
+function M.counts(t)
+  local total, done, running, waiting = 0, 0, 0, 0
+  local gone = dead(t)
+  for _, id in ipairs(t.order) do
+    local s = M.shown_status(t.nodes[id])
+    if
+      not gone[id]
+      and s ~= 'option'
+      and s ~= 'found'
+      and s ~= 'reverted'
+    then
+      total = total + 1
+      if s == 'done' then
+        done = done + 1
+      end
+    end
+    if s == 'running' then
+      running = running + 1
+    elseif s == 'waiting' then
+      waiting = waiting + 1
+    end
+  end
+  return { total = total, done = done, running = running, waiting = waiting }
 end
 
 -- The latest open task by activity, or the latest task of any status.
