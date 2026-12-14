@@ -1,5 +1,13 @@
 # orch
 
+> [!WARNING]
+> **Early stage.** orch currently works only with
+> [Claude Code](https://claude.com/claude-code): its hooks read Claude
+> Code's events. It is built for my own workflow and changes often, to
+> fit what I need; commands, the log format and the views may change
+> without notice or a migration path. Other agents (Codex, OpenCode,
+> …) can drive the CLI by hand, but have no hook adapter yet.
+
 A live task graph for Claude Code work, in the terminal and in Neovim.
 A task is a DAG of steps (PLAN, DOCS, CHANGE, EXTEND, NEW, TEST) drawn
 one line per step with git/jj-style lanes: forks `├─┬─╮`, joins `├───╯`,
