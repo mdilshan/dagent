@@ -48,6 +48,34 @@ orch-demo ▸ Knowledge: one sort pipeline               5/10  ◉1  !1
  ○       8 Report to you                DOCS
 ```
 
+## Views
+
+Captured from the Neovim plugin, running on the demo session
+(`scripts/replay-demo.sh`).
+
+**The graph beside your code** (`:Orch`). The agent's plan as it works:
+parallel steps, a dropped idea, a bug found on the way, and a decision
+waiting on you with its options. The box under the graph explains the
+step under the cursor.
+
+![The orch graph in a Neovim split beside a Go file](docs/images/nvim-graph.svg)
+
+**Every task of every project** (`:Orch all`). What is waiting on you
+first, then one line per task with its steps as a strip.
+
+![All projects and tasks in one list](docs/images/nvim-all.svg)
+
+**Several graphs at once** (`:Orch stack`). Every open task, each with
+its graph; `z` folds the done steps.
+
+![Two task graphs stacked in one window](docs/images/nvim-stack.svg)
+
+**A decision taken back.** The hosted option was chosen, then reopened
+when it proved wrong; it stays in view, marked `↺` with the reason, and
+the work continues on the static index.
+
+![A reopened decision with its reversed option](docs/images/nvim-decision.svg)
+
 There is no daemon. Everything is one append-only JSONL log per project:
 
     ${ORCH_HOME:-${XDG_STATE_HOME:-~/.local/state}/orch}/<project>/events.jsonl
