@@ -65,7 +65,7 @@ at or below 64 KiB, the CLI's are small).
 The project is the name of the git root of the working directory
 (`$ORCH_PROJECT` overrides it). The first writer records the root's path
 in `<project>/root`; another clone with the same name gets the name plus
-6 hex of the sha256 of its path (`routeflow-3f9a1c`), so two clones are
+6 hex of the sha256 of its path (`myapp-3f9a1c`), so two clones are
 two projects and never share a log.
 
 ## Requirements
@@ -134,7 +134,7 @@ cancel`. Then:
   project's log.
 - Each orch window keeps a history, like a browser: `⌫` / `<C-o>` back
   (to all tasks when there is nothing behind), `⇥` / `<C-i>` forward.
-  The winbar shows the trail: `all ▸ routeflow-plugins ▸ Setup sort…`.
+  The winbar shows the trail: `all ▸ myapp ▸ Setup sort…`.
 
 | Key | Does |
 | --- | --- |
@@ -253,53 +253,54 @@ What `:Orch init` writes, if you would rather do it by hand.
 
 2. **Claude Code hooks.** Add to `~/.claude/settings.json` (every
    project) or to one project's `.claude/settings.local.json`. Paths are
-   absolute; adjust if the repo lives elsewhere.
+   absolute: replace `/path/to/orch` with where you cloned it (`orch init`
+   writes them for you).
 
    ```json
    {
      "hooks": {
        "SessionStart": [
          { "hooks": [ { "type": "command", "timeout": 5,
-           "command": "/home/mdils/projects/orch/hooks/orch-event.sh" } ] }
+           "command": "/path/to/orch/hooks/orch-event.sh" } ] }
        ],
        "UserPromptSubmit": [
          { "hooks": [
            { "type": "command", "timeout": 5,
-             "command": "/home/mdils/projects/orch/hooks/orch-event.sh" },
+             "command": "/path/to/orch/hooks/orch-event.sh" },
            { "type": "command", "timeout": 10,
-             "command": "/home/mdils/projects/orch/hooks/orch-mention.sh" } ] }
+             "command": "/path/to/orch/hooks/orch-mention.sh" } ] }
        ],
        "PreToolUse": [
          { "hooks": [ { "type": "command", "timeout": 5,
-           "command": "/home/mdils/projects/orch/hooks/orch-event.sh" } ] }
+           "command": "/path/to/orch/hooks/orch-event.sh" } ] }
        ],
        "PostToolUse": [
          { "hooks": [ { "type": "command", "timeout": 5,
-           "command": "/home/mdils/projects/orch/hooks/orch-event.sh" } ] }
+           "command": "/path/to/orch/hooks/orch-event.sh" } ] }
        ],
        "SubagentStart": [
          { "hooks": [ { "type": "command", "timeout": 5,
-           "command": "/home/mdils/projects/orch/hooks/orch-event.sh" } ] }
+           "command": "/path/to/orch/hooks/orch-event.sh" } ] }
        ],
        "SubagentStop": [
          { "hooks": [ { "type": "command", "timeout": 5,
-           "command": "/home/mdils/projects/orch/hooks/orch-event.sh" } ] }
+           "command": "/path/to/orch/hooks/orch-event.sh" } ] }
        ],
        "TaskCreated": [
          { "hooks": [ { "type": "command", "timeout": 5,
-           "command": "/home/mdils/projects/orch/hooks/orch-event.sh" } ] }
+           "command": "/path/to/orch/hooks/orch-event.sh" } ] }
        ],
        "TaskCompleted": [
          { "hooks": [ { "type": "command", "timeout": 5,
-           "command": "/home/mdils/projects/orch/hooks/orch-event.sh" } ] }
+           "command": "/path/to/orch/hooks/orch-event.sh" } ] }
        ],
        "Notification": [
          { "hooks": [ { "type": "command", "timeout": 5,
-           "command": "/home/mdils/projects/orch/hooks/orch-event.sh" } ] }
+           "command": "/path/to/orch/hooks/orch-event.sh" } ] }
        ],
        "Stop": [
          { "hooks": [ { "type": "command", "timeout": 5,
-           "command": "/home/mdils/projects/orch/hooks/orch-event.sh" } ] }
+           "command": "/path/to/orch/hooks/orch-event.sh" } ] }
        ]
      }
    }
@@ -369,3 +370,7 @@ orch is for local use with your own Claude Code subscription. It reads
 the hook events Claude Code hands to local hook commands and the files
 it writes itself; it never calls an API, never holds or reads
 credentials or tokens, and sends nothing off the machine.
+
+## Licence
+
+MIT, see [LICENSE](LICENSE).
