@@ -1,0 +1,48 @@
+== task par ==
+ 1 ✓         node s1
+ 2 ├─┬─╮     fork
+ 3 ? │ │     node d1
+ 4 ├┄┼┄┼┄╮   fork
+ 5 ○ │ │ ┆   node a1 (pending)
+ 6 ┆ │ │ ○   node a2 (pending)
+ 7 ┆ ? │ ┆   node d2
+ 8 ┆ ├┄┼┄┼┄╮ fork
+ 9 ┆ ○ │ ┆ ┆ node b1 (pending)
+10 ┆   │ ┆ ○ node b2 (pending)
+11 ┆   ? ┆   node d3
+12 ┆   ├┄┼┄╮ fork
+13 ┆   ○ ┆ ┆ node c1 (pending)
+14 ┆     ┆ ○ node c2 (pending)
+15 ├┄┄┄┄┄╯   join
+16 ○         node n1 (pending)
+
+s1 -> d1 [edge] 2:1
+s1 -> d2 [edge] 2:1 2:2 2:3 3:3 4:3 5:3 6:3
+s1 -> d3 [edge] 2:1 2:2 2:4 2:5 3:5 4:5 5:5 6:5 7:5 8:5 9:5 10:5
+d1 -> a1 [option] 4:1
+d1 -> a2 [option] 4:1 4:2 4:4 4:6 4:7 5:7
+a1 -> n1 [option] 6:1 7:1 8:1 9:1 10:1 11:1 12:1 13:1 14:1 15:1
+a2 -> n1 [option] 7:7 8:7 9:7 10:7 11:7 12:7 13:7 14:7 15:1 15:2 15:3 15:4 15:5 15:6 15:7
+d2 -> b1 [option] 8:3
+d2 -> b2 [option] 8:3 8:4 8:6 8:8 8:9 9:9
+d3 -> c1 [option] 12:5
+d3 -> c2 [option] 12:5 12:6 12:8 12:9 13:9
+
+fixture ▸ Three decisions ready on one row                  1/5  !3
+───────────────────────────────────────────────────────────────
+ ✓           s1 read the code               PLAN
+ ├─┬─╮       fork · in parallel
+ ? │ │       d1 first call                  PLAN    WAITING
+ ├┄┼┄┼┄╮     2 possible paths
+ ○ │ │ ┆     first: yes ★                   opt    recommended
+ ┆ │ │ ○     first: no                      opt
+ ┆ ? │ ┆     d2 second call                 PLAN    WAITING
+ ┆ ├┄┼┄┼┄╮   2 possible paths
+ ┆ ○ │ ┆ ┆   second: yes                    opt
+ ┆   │ ┆ ○   second: no                     opt
+ ┆   ? ┆     d3 third call                  PLAN    WAITING
+ ┆   ├┄┼┄╮   2 possible paths
+ ┆   ○ ┆ ┆   third: yes                     opt
+ ┆     ┆ ○   third: no                      opt
+ ├┄┄┄┄┄╯     any path joins
+ ○           n1 after the first call        CHG

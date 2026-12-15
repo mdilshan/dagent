@@ -139,12 +139,24 @@ local function rank(nodes, id)
   return 0
 end
 
--- Order: Kahn's algorithm. Among ready nodes, the one that became ready
--- on the earliest row goes first, then by rank, then creation order. This
--- finishes the branches of a fork before continuing below it.
+-- Order: Kahn's algorithm. Among ready nodes, options go first, so a
+-- decision's options sit right under it even when sibling steps became
+-- ready earlier. Then the one that became ready on the earliest row, then
+-- by rank, then creation order. This finishes the branches of a fork
+-- before continuing below it.
 local function order(task)
   local nodes = task.nodes
   local indeg, ready, out = {}, {}, {}
+  local function entry(id, row)
+    local n = nodes[id]
+    return {
+      id = id,
+      row = row,
+      opt = n.origin == 'option',
+      rank = rank(nodes, id),
+      seq = n.seq,
+    }
+  end
   for _, id in ipairs(task.order) do
     local n = 0
     for _, p in ipairs(nodes[id].parents) do
@@ -154,12 +166,14 @@ local function order(task)
     end
     indeg[id] = n
     if n == 0 then
-      ready[#ready + 1] =
-        { id = id, row = 0, rank = rank(nodes, id), seq = nodes[id].seq }
+      ready[#ready + 1] = entry(id, 0)
     end
   end
   local done = {}
   local function before(r, b)
+    if r.opt ~= b.opt then
+      return r.opt
+    end
     if r.row ~= b.row then
       return r.row < b.row
     end
@@ -188,8 +202,7 @@ local function order(task)
       if nodes[c] then
         indeg[c] = indeg[c] - 1
         if indeg[c] == 0 then
-          ready[#ready + 1] =
-            { id = c, row = #out, rank = rank(nodes, c), seq = nodes[c].seq }
+          ready[#ready + 1] = entry(c, #out)
         end
       end
     end

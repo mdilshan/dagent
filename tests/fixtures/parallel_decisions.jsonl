@@ -1,0 +1,13 @@
+{"v": 1, "at": 1796996000, "t": "task.new", "task": "par", "title": "Three decisions ready on one row"}
+{"v": 1, "at": 1796996060, "t": "step.add", "task": "par", "id": "s1", "title": "read the code", "kind": "PLAN"}
+{"v": 1, "at": 1796996120, "t": "step.status", "task": "par", "id": "s1", "status": "done"}
+{"v": 1, "at": 1796996180, "t": "step.add", "task": "par", "id": "d1", "title": "first call", "kind": "PLAN", "after": ["s1"], "status": "waiting"}
+{"v": 1, "at": 1796996240, "t": "step.add", "task": "par", "id": "d2", "title": "second call", "kind": "PLAN", "after": ["s1"], "status": "waiting"}
+{"v": 1, "at": 1796996300, "t": "step.add", "task": "par", "id": "d3", "title": "third call", "kind": "PLAN", "after": ["s1"], "status": "waiting"}
+{"v": 1, "at": 1796996360, "t": "step.add", "task": "par", "id": "a1", "title": "first: yes", "kind": "PLAN", "after": ["d1"], "status": "option", "recommended": true}
+{"v": 1, "at": 1796996420, "t": "step.add", "task": "par", "id": "a2", "title": "first: no", "kind": "PLAN", "after": ["d1"], "status": "option"}
+{"v": 1, "at": 1796996480, "t": "step.add", "task": "par", "id": "b1", "title": "second: yes", "kind": "PLAN", "after": ["d2"], "status": "option"}
+{"v": 1, "at": 1796996540, "t": "step.add", "task": "par", "id": "b2", "title": "second: no", "kind": "PLAN", "after": ["d2"], "status": "option"}
+{"v": 1, "at": 1796996600, "t": "step.add", "task": "par", "id": "c1", "title": "third: yes", "kind": "PLAN", "after": ["d3"], "status": "option"}
+{"v": 1, "at": 1796996660, "t": "step.add", "task": "par", "id": "c2", "title": "third: no", "kind": "PLAN", "after": ["d3"], "status": "option"}
+{"v": 1, "at": 1796996720, "t": "step.add", "task": "par", "id": "n1", "title": "after the first call", "kind": "CHANGE", "after": ["d1"]}
