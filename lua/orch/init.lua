@@ -1194,8 +1194,14 @@ local function portfolio_rows()
   table.sort(waiting, function(a, b)
     return a.at > b.at
   end)
+  -- A finished task (every step through) sits with the done ones, as
+  -- one marked done does.
+  local function live(t)
+    return t.status == 'open'
+      and (#t.order == 0 or not model.finished(t))
+  end
   table.sort(tasks, function(a, b)
-    local oa, ob = a.t.status == 'open', b.t.status == 'open'
+    local oa, ob = live(a.t), live(b.t)
     if oa ~= ob then
       return oa
     end
@@ -1252,7 +1258,8 @@ local function draw_portfolio(pv)
         line = line .. GLYPH[st]
       end
     end
-    if model.finished(t) then
+    local fin = not model.is_open(t) and model.finished(t)
+    if fin then
       sp[#sp + 1] = { s = #line, e = #line + #'◆', g = 'OrchEnd' }
       line = line .. '◆'
       shown = shown + 1
@@ -1261,8 +1268,8 @@ local function draw_portfolio(pv)
       .. c.done .. '/' .. c.total
       .. (c.running > 0 and ('  ◉' .. c.running) or '')
       .. (c.waiting > 0 and ('  !' .. c.waiting) or '')
-      .. (t.status == 'done' and '  done' or '')
-    if t.status == 'done' then
+      .. (fin and '  done' or '')
+    if fin then
       sp = { { s = 0, e = #line, g = 'OrchDim' } }
     end
     add(line, nil, { p = r.p, task = t.id })
