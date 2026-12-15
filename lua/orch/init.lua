@@ -508,12 +508,197 @@ local function float(lines, opts)
   return buf, win
 end
 
+-- wrap breaks text into lines of at most w columns, each led by pre.
+local function wrap(text, w, pre)
+  local out, line = {}, ''
+  for word in tostring(text):gmatch('%S+') do
+    if line ~= '' and api.nvim_strwidth(line .. ' ' .. word) > w then
+      out[#out + 1] = pre .. line
+      line = word
+    else
+      line = line == '' and word or (line .. ' ' .. word)
+    end
+  end
+  if line ~= '' then
+    out[#out + 1] = pre .. line
+  end
+  return out
+end
+
+-- The parts a decision's scope is written in (INPUT / WHAT HAPPENED /
+-- WHY / WHY A DECISION), in order; nil when it is not written so.
+local PARTS = { 'INPUT', 'WHAT HAPPENED', 'WHY A DECISION', 'WHY' }
+local function scope_parts(s)
+  local found = {}
+  for _, p in ipairs(PARTS) do
+    local from = 1
+    while true do
+      local a, b = s:find(p .. ':', from, true)
+      if not a then
+        break
+      end
+      local taken = false
+      for _, f in ipairs(found) do
+        if a >= f.a and a <= f.b then
+          taken = true
+        end
+      end
+      if not taken then
+        found[#found + 1] = { name = p, a = a, b = b }
+        break
+      end
+      from = b + 1
+    end
+  end
+  if #found == 0 then
+    return nil
+  end
+  table.sort(found, function(x, y)
+    return x.a < y.a
+  end)
+  local out = {}
+  for i, f in ipairs(found) do
+    local stop = found[i + 1] and found[i + 1].a - 1 or #s
+    out[#out + 1] = { f.name, vim.trim(s:sub(f.b + 1, stop)) }
+  end
+  return out
+end
+
+local function options_of(t, d)
+  local out = {}
+  for _, cid in ipairs(d.children) do
+    local c = t.nodes[cid]
+    if c and c.origin == 'option' then
+      out[#out + 1] = c
+    end
+  end
+  return out
+end
+
+-- decision is the card for a decision: what it is about, then every
+-- path it can take, each with what it changes and costs. at marks the
+-- option the cursor was on.
+function M.decision(t, d, at)
+  local opts = options_of(t, d)
+  local W = math.min(vim.o.columns - 10, 78)
+  local L, hl = {}, {}
+  local function mark(group, s, e)
+    hl[#hl + 1] = { #L - 1, s or 0, e or -1, group }
+  end
+  local answered = d.answer ~= nil
+  L[#L + 1] = (answered and 'Decided: ' or 'Decide: ') .. d.title
+  mark('OrchHeader')
+  if d.reason and not answered then
+    L[#L + 1] = 'blocked on: ' .. d.reason
+    mark('OrchDim')
+  end
+  L[#L + 1] = ''
+  local parts = d.scope and scope_parts(d.scope)
+  if parts then
+    for _, p in ipairs(parts) do
+      L[#L + 1] = p[1]:lower()
+      mark('OrchDim')
+      vim.list_extend(L, wrap(p[2], W - 2, '  '))
+    end
+  elseif d.scope then
+    vim.list_extend(L, wrap(d.scope, W, ''))
+  end
+  for i, o in ipairs(opts) do
+    L[#L + 1] = ''
+    local state = ''
+    if o.chosen then
+      state = '  ✓ chosen'
+    elseif o.status == 'reversed' then
+      state = '  ↺ reversed'
+    elseif o.reason == 'not chosen' then
+      state = '  not chosen'
+    end
+    local head = string.format('%s %d  %s%s%s',
+      o.id == at and '▶' or ' ', i, o.title,
+      o.recommended and '  ★ recommended' or '', state)
+    L[#L + 1] = head
+    mark((o.chosen or (o.recommended and not answered)) and 'OrchDone'
+      or (o.reason == 'not chosen' or o.status == 'reversed')
+        and 'OrchDim' or 'OrchTitleHi')
+    if o.scope then
+      vim.list_extend(L, wrap(o.scope, W - 5, '     '))
+    end
+    local cost = {}
+    if o.size then
+      cost[#cost + 1] = 'size ' .. o.size
+    end
+    if o.risk then
+      cost[#cost + 1] = 'risk ' .. o.risk
+    end
+    if #cost > 0 then
+      for _, l in ipairs(wrap(table.concat(cost, ' · '), W - 5, '     ')) do
+        L[#L + 1] = l
+        mark('OrchDim')
+      end
+    end
+    local next = {}
+    for _, cid in ipairs(o.children) do
+      local c = t.nodes[cid]
+      if c and not vim.tbl_contains(d.joins or {}, cid) then
+        next[#next + 1] = c.title
+      end
+    end
+    if #next > 0 then
+      for _, l in ipairs(wrap('then: ' .. table.concat(next, ', '),
+        W - 5, '     ')) do
+        L[#L + 1] = l
+        mark('OrchDim')
+      end
+    end
+  end
+  if #opts == 0 then
+    L[#L + 1] = ''
+    L[#L + 1] = 'No options yet.'
+    mark('OrchWaiting')
+  end
+  L[#L + 1] = ''
+  L[#L + 1] = answered and 'q close'
+    or 'answer in the chat · y copies this decision · q close'
+  mark('OrchDim')
+  local buf, win = float(L, { title = ' ' .. d.id .. ' ', width = W })
+  for _, h in ipairs(hl) do
+    pcall(api.nvim_buf_add_highlight, buf, ns, h[4], h[1], h[2], h[3])
+  end
+  vim.bo[buf].modifiable = false
+  vim.wo[win].wrap = false
+  for _, k in ipairs({ 'q', '<Esc>', '<CR>' }) do
+    vim.keymap.set('n', k, function()
+      api.nvim_win_close(win, true)
+    end, { buffer = buf, nowait = true })
+  end
+  vim.keymap.set('n', 'y', function()
+    local tok = '@orch:' .. t.id .. '/' .. d.id
+    vim.fn.setreg('"', tok)
+    if vim.fn.has('clipboard') == 1 then
+      pcall(vim.fn.setreg, '+', tok)
+    end
+    api.nvim_echo({ { 'copied ' .. tok } }, false, {})
+  end, { buffer = buf, nowait = true })
+  return buf, win
+end
+
 function M.detail(v)
   v = v or view_of()
   local t = cur_task(v)
   local n = t and v.sel and t.nodes[v.sel]
   if not n then
     return
+  end
+  if #options_of(t, n) > 0 then
+    return M.decision(t, n)
+  end
+  if n.origin == 'option' then
+    for _, pid in ipairs(n.parents) do
+      local d = t.nodes[pid]
+      if d and #options_of(t, d) > 0 then
+        return M.decision(t, d, n.id)
+      end
+    end
   end
   local L = {}
   local function add(k, val)
@@ -721,6 +906,7 @@ local LEGEND = {
   '  j/k  step     J/K  follow edge down / up     ↵  details',
   '  y  copy @orch:<task>/<step> to paste in the chat   Y  the task',
   '  ↵  details: scope, risk, files, outcomes, plan changes',
+  '     on a decision: the question and every path, to choose',
   '  o  open touched files   z  fold done   t  all tasks',
   '  ⌫/^o  back (all tasks when none)   ⇥/^i  forward',
   '  S  stack: every open task, or those marked with m in all tasks',

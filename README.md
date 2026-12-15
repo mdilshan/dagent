@@ -176,7 +176,7 @@ cancel`. Then:
 | --- | --- |
 | `j` / `k` | next / previous step; the row, its edges' cells and the steps they connect are highlighted |
 | `J` / `K` | follow an edge down to a child / up to a parent |
-| `↵` | detail float: kind, status, scope, touches, size, risk, files, from, joins into, outcomes (newest first), plan changes |
+| `↵` | detail float: kind, status, scope, touches, size, risk, files, from, joins into, outcomes (newest first), plan changes. On a decision or one of its options: the decision card, the question (input, what happened, why, why a decision) and every path it can take, each with what it changes, size and risk; the recommended one starred, the chosen one marked |
 | `y` / `Y` | copy `@orch:<task>/<step>` (`Y`: `@orch:<task>`) to the clipboard and the unnamed register, to paste in the chat |
 | `o` | the step's files into the quickfix list, the first opened in the previous window |
 | `z` | fold / unfold runs of done steps (stack: of the graph under the cursor) |
